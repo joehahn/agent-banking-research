@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evidence ledger: Block, Allow, or Build a Door</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: a galley proof. Paper text in a reading column, each paragraph a proof slip with its
+   ledger (why it is there, its sources) folded beneath. */
+:root {
+  --bg: #f6f7f9; --paper: #ffffff; --ink: #1b2230; --ink-2: #4a5468; --ink-3: #7a8396;
+  --rule: #dfe3ea; --rule-2: #c9cfda; --accent: #2a4d9b; --accent-soft: #e7edf9;
+  --fix: #b4232f; --fix-soft: #fbe9ea; --style: #9a6200; --style-soft: #fbf1dc;
+  --ok: #2c7a4b; --ok-soft: #e4f3ea; --cut: #6b4ca8; --cut-soft: #efe9f9;
+  --mark: #fff4bf;
+  --f-text: "Literata", Georgia, "Times New Roman", serif;
+  --f-ui: "Public Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12151b; --paper: #1a1f28; --ink: #e6e9ef; --ink-2: #b3bac8; --ink-3: #8790a2;
+  --rule: #2b3240; --rule-2: #3a4252; --accent: #8fb0f5; --accent-soft: #223152;
+  --fix: #f2838b; --fix-soft: #3b1f24; --style: #e7b65c; --style-soft: #372b17;
+  --ok: #78c795; --ok-soft: #1c3226; --cut: #b9a0ec; --cut-soft: #2c2440; --mark: #4a4117;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #12151b; --paper: #1a1f28; --ink: #e6e9ef; --ink-2: #b3bac8; --ink-3: #8790a2;
+  --rule: #2b3240; --rule-2: #3a4252; --accent: #8fb0f5; --accent-soft: #223152;
+  --fix: #f2838b; --fix-soft: #3b1f24; --style: #e7b65c; --style-soft: #372b17;
+  --ok: #78c795; --ok-soft: #1c3226; --cut: #b9a0ec; --cut-soft: #2c2440; --mark: #4a4117;
+  color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-ui); font-size: 14px; line-height: 1.5; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--paper); }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 860px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+/* top bar */
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--paper); border-bottom: 1px solid var(--rule); }
+.top .wrap { padding-block: 12px 10px; display: grid; gap: 10px; }
+.titlerow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+h1 { font-family: var(--f-text); font-weight: 600; font-size: 20px; margin: 0; text-wrap: balance; }
+.sub { color: var(--ink-3); font-size: 12.5px; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 12.5px; color: var(--ink-2); }
+.stat b { font-family: var(--f-mono); font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.meter { display: inline-flex; align-items: center; gap: 8px; }
+.bar { width: 120px; height: 6px; border-radius: 3px; background: var(--rule); position: relative; overflow: hidden; }
+.bar i { position: absolute; inset: 0 auto 0 0; background: var(--fix); border-radius: 3px; }
+.bar s { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip { font: 500 12px var(--f-ui); border: 1px solid var(--rule-2); background: var(--paper); color: var(--ink-2); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.chip .n { font-family: var(--f-mono); margin-left: 4px; opacity: .8; }
+select.jump { font: 12px var(--f-ui); color: var(--ink-2); background: var(--paper); border: 1px solid var(--rule-2); border-radius: 6px; padding: 3px 6px; max-width: 100%; }
+
+main .wrap { padding-block: 18px 80px; display: grid; gap: 14px; }
+.sechead { font: 700 18px var(--f-text); letter-spacing: 0; color: var(--ink); margin: 26px 0 2px; display: flex; gap: 10px; align-items: center; }
+.sechead::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+.grouphead { font: 600 12.5px var(--f-ui); color: var(--ink-2); margin: 4px 0 -6px; }
+
+/* slip */
+.slip { background: var(--paper); border: 1px solid var(--rule); border-left: 4px solid var(--rule-2); border-radius: 6px; padding: 14px 16px 12px; display: grid; gap: 10px; min-width: 0; }
+.slip[data-state="fix"] { border-left-color: var(--fix); }
+.slip[data-state="style"] { border-left-color: var(--style); }
+.slip[data-state="ok"] { border-left-color: var(--ok); }
+.sliphead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; color: var(--ink-3); }
+.pid { font: 500 12px var(--f-mono); color: var(--ink-2); }
+.pill { font: 600 11px var(--f-ui); padding: 1px 8px; border-radius: 999px; }
+.pill.fix { background: var(--fix-soft); color: var(--fix); }
+.pill.style { background: var(--style-soft); color: var(--style); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.sug { background: var(--cut-soft); color: var(--cut); }
+.pill.sug.keep { background: transparent; color: var(--ink-3); border: 1px solid var(--rule); }
+.sugwhy { font: 13px var(--f-ui); color: var(--ink-3); margin: 2px 0 6px; }
+.sugwhy b { color: var(--cut); font-weight: 600; }
+.spacer { flex: 1; }
+.seg { display: inline-flex; border: 1px solid var(--rule-2); border-radius: 6px; overflow: hidden; }
+.seg button { font: 500 12px var(--f-ui); background: var(--paper); color: var(--ink-2); border: 0; padding: 3px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--rule-2); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--paper); }
+.seg button[data-v="cut"][aria-pressed="true"] { background: var(--cut); }
+.seg button[data-v="trim"][aria-pressed="true"] { background: var(--style); }
+
+.text { font-family: var(--f-text); font-size: 16px; line-height: 1.62; color: var(--ink); max-width: 68ch; overflow-wrap: anywhere; }
+.text p { margin: 0 0 .5em; } .text p:last-child { margin: 0; }
+.text ul, .text ol { margin: .2em 0 .4em; padding-left: 1.3em; }
+.text li { margin: .15em 0; }
+.cite { font: 500 11px var(--f-mono); vertical-align: super; line-height: 0; color: var(--accent); text-decoration: none; padding: 0 1px; cursor: pointer; background: none; border: 0; }
+.cite:hover { text-decoration: underline; }
+
+.toggles { display: flex; flex-wrap: wrap; gap: 4px 18px; border-top: 1px dashed var(--rule); padding-top: 8px; }
+.tog { font: 600 12.5px var(--f-ui); color: var(--ink-2); background: none; border: 0; padding: 3px 0; cursor: pointer; display: inline-flex; align-items: baseline; gap: 0; }
+.tog::before { content: "▸"; display: inline-block; width: 1em; color: var(--ink-3); transition: transform .12s; }
+.tog[aria-expanded="true"]::before { transform: rotate(90deg); }
+.tog[aria-expanded="true"] { color: var(--ink); }
+.tog .n { font: 500 11.5px var(--f-mono); color: var(--ink-3); margin-left: 4px; }
+.tog .flag { font: 600 11px var(--f-ui); margin-left: 6px; }
+.tog .flag.fix { color: var(--fix); } .tog .flag.style { color: var(--style); }
+.panels { display: grid; gap: 4px; }
+.panels:empty { display: none; }
+.panel { border-left: 2px solid var(--rule); padding: 6px 0 8px 14px; display: grid; gap: 10px; font-size: 13.5px; color: var(--ink-2); max-width: 72ch; }
+.why { font-family: var(--f-text); font-size: 14.5px; color: var(--ink); }
+.ref { display: grid; gap: 4px; padding: 8px 10px; border-radius: 6px; background: var(--bg); border: 1px solid var(--rule); min-width: 0; }
+.ref.flash { outline: 2px solid var(--accent); }
+.refhead { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.refn { font: 500 12px var(--f-mono); color: var(--ink); }
+.reft { color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+.sup { font: 600 10.5px var(--f-ui); text-transform: uppercase; letter-spacing: .05em; padding: 1px 6px; border-radius: 4px; }
+.sup.supports { background: var(--ok-soft); color: var(--ok); }
+.sup.partly, .sup.context { background: var(--style-soft); color: var(--style); }
+.sup.weak, .sup.notfound { background: var(--fix-soft); color: var(--fix); }
+.quote { font-family: var(--f-text); font-size: 14px; color: var(--ink); border-left: 3px solid var(--rule-2); padding-left: 10px; overflow-wrap: anywhere; }
+.quote mark { background: var(--mark); color: inherit; padding: 0 1px; }
+.refnote { font-size: 12.5px; color: var(--ink-2); }
+.reflinks { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; }
+.rev { display: grid; gap: 4px; padding-left: 10px; border-left: 3px solid var(--rule-2); }
+.rev .who { font: 600 12px var(--f-ui); color: var(--ink); }
+.verdict { font: 600 11px var(--f-ui); padding: 1px 6px; border-radius: 4px; margin-left: 6px; }
+.verdict.agree { background: var(--ok-soft); color: var(--ok); }
+.verdict.partly { background: var(--style-soft); color: var(--style); }
+.verdict.disagree { background: var(--fix-soft); color: var(--fix); }
+.mine { color: var(--ink); }
+.evid { font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.evid a { margin-left: 2px; }
+.evk { font-weight: 600; color: var(--ink-2); }
+.issue { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.issue .itext { flex: 1 1 260px; min-width: 0; }
+.issue.skipped .itext { color: var(--ink-3); text-decoration: line-through; }
+.issuelist { display: grid; gap: 8px; }
+.issuebar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.recbtn { font: 600 12px var(--f-ui); background: var(--paper); color: var(--accent); border: 1px solid var(--accent); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+.issuehint { font-size: 11.5px; color: var(--ink-3); }
+.star { color: var(--style); }
+.pick { font: 600 10.5px var(--f-ui); text-transform: uppercase; letter-spacing: .05em; color: var(--cut); }
+.seg.small button { padding: 1px 8px; font-size: 11.5px; }
+.seg button[data-v="use"][aria-pressed="true"] { background: var(--ok); }
+.seg button[data-v="skip"][aria-pressed="true"] { background: var(--ink-3); }
+.ik { font: 600 10.5px var(--f-ui); text-transform: uppercase; letter-spacing: .05em; min-width: 52px; }
+.ik.fix, .ik.source { color: var(--fix); } .ik.style, .ik.clarity { color: var(--style); } .ik.cut { color: var(--cut); }
+.empty { color: var(--ink-3); font-style: italic; }
+
+.note { display: grid; gap: 4px; }
+.note label { font: 600 12px var(--f-ui); color: var(--ink-2); }
+.note textarea { font: 14px/1.5 var(--f-ui); color: var(--ink); background: var(--bg); border: 1px solid var(--rule-2); border-radius: 6px; padding: 8px 10px; min-height: 44px; resize: vertical; width: 100%; }
+.note textarea:focus { background: var(--paper); }
+.notestatus { font-size: 11.5px; color: var(--ink-3); min-height: 1em; }
+.reply { font-size: 13px; color: var(--ink); background: var(--accent-soft); border-radius: 6px; padding: 6px 10px; }
+.reply b { color: var(--accent); }
+.reply summary { cursor: pointer; font-size: 12.5px; }
+.reply .replytext { margin-top: 4px; }
+.reply.stale { background: var(--bg); color: var(--ink-2); }
+.reply.stale b { color: var(--ink-2); }
+
+.costlink { font-weight: 600; text-decoration: none; }
+.costlink:hover { text-decoration: underline; }
+.costs { background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 16px; display: grid; gap: 14px; min-width: 0; }
+.costs h2 { font-family: var(--f-text); font-weight: 600; font-size: 18px; margin: 0; }
+.tot { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.tot div { display: grid; }
+.tot b { font: 500 20px var(--f-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+.tot span { font-size: 12px; color: var(--ink-3); }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; min-width: 560px; }
+th { text-align: left; font: 600 11px var(--f-ui); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); border-bottom: 1px solid var(--rule-2); padding: 6px 8px; }
+td { border-bottom: 1px solid var(--rule); padding: 7px 8px; vertical-align: top; color: var(--ink-2); }
+td.usd { font-family: var(--f-mono); text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td .sub2 { display: block; font-size: 12px; color: var(--ink-3); }
+.basis { font: 600 10.5px var(--f-ui); text-transform: uppercase; letter-spacing: .05em; padding: 1px 6px; border-radius: 4px; background: var(--bg); color: var(--ink-2); white-space: nowrap; }
+.basis.measured { background: var(--ok-soft); color: var(--ok); }
+.basis.subscription, .basis.free { background: var(--accent-soft); color: var(--accent); }
+/* side navigator: a fixed column right of the reading column on wide screens, a floating
+   button with a pop-up list on narrow ones */
+.sechead, .slip { scroll-margin-top: 170px; }
+.nav { position: fixed; z-index: 6; top: calc(env(safe-area-inset-top, 0px) + 170px); right: max(16px, env(safe-area-inset-right, 0px));
+  width: 196px; max-height: calc(100vh - 200px); overflow-y: auto; background: var(--paper); border: 1px solid var(--rule);
+  border-radius: 6px; padding: 10px 0; display: grid; font-size: 12.5px; }
+.nav a { display: flex; justify-content: space-between; gap: 8px; padding: 4px 12px; color: var(--ink-2); text-decoration: none; border-left: 2px solid transparent; }
+.nav a:hover { background: var(--bg); color: var(--ink); }
+.nav a[aria-current="true"] { color: var(--ink); border-left-color: var(--accent); font-weight: 600; }
+.nav a .k { font: 500 11px var(--f-mono); color: var(--fix); }
+.nav .navtop { font-weight: 600; color: var(--accent); }
+.nav hr { border: 0; border-top: 1px solid var(--rule); margin: 6px 0; }
+.navbtn { position: fixed; z-index: 7; right: calc(max(16px, env(safe-area-inset-right, 0px))); bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  font: 600 13px var(--f-ui); background: var(--ink); color: var(--paper); border: 0; border-radius: 999px; padding: 10px 16px; cursor: pointer; display: none; }
+@media (max-width: 1299px) {
+  .navbtn { display: block; }
+  .nav { top: auto; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); width: min(260px, calc(100vw - 32px)); box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
+  .nav:not(.open) { display: none; }
+}
+.apply { font: 600 12px var(--f-ui); background: var(--accent); color: var(--paper); border: 0; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+.apply:disabled { opacity: .55; cursor: default; }
+.banner { font: 500 13px var(--f-ui); background: var(--ok-soft); color: var(--ok); border-radius: 6px; padding: 8px 12px; }
+.banner.working { background: var(--accent-soft); color: var(--accent); }
+.banner.working::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-right: 8px; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+.applymsg { font-size: 12px; color: var(--ink-2); max-width: 60ch; }
+.proj { display: grid; gap: 8px; }
+.glance { gap: 16px; }
+.glance h2 { font-size: 22px; text-wrap: balance; }
+.gsub { margin: -10px 0 0; color: var(--ink-2); font-family: var(--f-text); }
+.gblock { display: grid; gap: 4px; max-width: 68ch; }
+.gblock h3 { font: 700 11px var(--f-ui); letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3); margin: 0; }
+.gblock p { margin: 0; font-family: var(--f-text); font-size: 15.5px; line-height: 1.6; color: var(--ink); }
+.gblock .declist { font-family: var(--f-text); font-size: 15.5px; line-height: 1.55; gap: 6px; }
+.record { border-top: 1px solid var(--rule); padding-top: 10px; display: grid; gap: 12px; }
+.record > summary { cursor: pointer; font: 600 12.5px var(--f-ui); color: var(--ink-2); }
+.proj h3 { font: 700 11px var(--f-ui); letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3); margin: 8px 0 0; }
+.brief { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.brief dt { font-weight: 600; color: var(--ink-2); }
+.brief dd { margin: 0; color: var(--ink); min-width: 0; }
+.brief ol { margin: 0; padding-left: 1.2em; }
+.declist { margin: 0; padding-left: 1.1em; display: grid; gap: 4px; color: var(--ink); }
+.dd8 { font: 500 11.5px var(--f-mono); color: var(--ink-3); }
+@media (max-width: 560px) { .brief { grid-template-columns: 1fr; } .brief dd { margin-bottom: 6px; } }
+/* reading view: the paper alone, on a page */
+body.reading .top, body.reading .nav, body.reading .navbtn { display: none; }
+.readback { margin: 0; font-size: 13px; }
+.readdoc { background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; padding: 40px clamp(18px, 6vw, 64px) 56px;
+  font-family: var(--f-text); font-size: 16.5px; line-height: 1.65; color: var(--ink); max-width: 760px; margin: 0 auto; min-width: 0; overflow-wrap: anywhere; }
+.readdoc .rtitle { font-family: var(--f-text); font-size: clamp(26px, 4.5vw, 34px); line-height: 1.2; margin: 0 0 6px; text-wrap: balance; }
+.readdoc .rsub { font-size: 18px; color: var(--ink-2); margin: 0 0 14px; text-wrap: balance; }
+.readdoc .rbyline { color: var(--ink-3); font-size: 14px; margin-bottom: 18px; }
+.readdoc h2 { font-family: var(--f-text); font-size: 21px; margin: 30px 0 8px; }
+.readdoc h3 { font-family: var(--f-text); font-size: 17px; margin: 18px 0 4px; }
+.readdoc .rpara { margin: 0 0 12px; }
+.readdoc .rpara p { margin: 0 0 10px; }
+.readdoc ul, .readdoc ol { padding-left: 1.3em; margin: 4px 0 10px; }
+.readdoc hr { border: 0; border-top: 1px solid var(--rule); margin: 28px 0; }
+.rcite { font: 500 11px var(--f-mono); vertical-align: super; line-height: 0; text-decoration: none; }
+.rsources { font-size: 13.5px; line-height: 1.5; color: var(--ink-2); padding-left: 2em; }
+.rsources li { margin-bottom: 6px; }
+.rsources a { word-break: break-all; }
+.notice { background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 16px; color: var(--ink-2); }
+.foot { color: var(--ink-3); font-size: 12px; }
+@media (max-width: 560px) { .text { font-size: 15.5px; } .bar { width: 80px; } .panel { padding-left: 8px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <div class="titlerow">
+      <h1>Evidence ledger: Block, Allow, or Build a Door</h1>
+      <span class="sub" id="subline">Evidence ledger · loading…</span>
+    </div>
+    <p class="sub ronote">Read-only. Each paragraph of the paper, why it is there, and the source passages behind it. <a href="https://github.com/joehahn/agent-banking-research/blob/main/paper.md">Read the paper</a></p>
+    <div class="stats" id="stats" hidden></div>
+    <div class="filters" id="filters" hidden></div>
+    <div class="banner" id="banner" role="status" aria-live="polite" hidden></div>
+  </div>
+</header>
+
+<nav class="nav" id="nav" aria-label="Sections"></nav>
+<button class="navbtn" id="navbtn" aria-controls="nav" aria-expanded="false">Sections</button>
+
+<main>
+  <div class="wrap" id="list">
+    <div class="notice" id="notice">Loading the paper's paragraphs. Each one will appear here with its reasoning and its sources.</div>
+  </div>
+</main>
+
+<style>
+/* read-only copy: hide every editing control and the review/issue panels */
+.note, .seg, .pill, .sugwhy, .banner, #filters, .apply, .applymsg, .issuelist, .issuebar,
+.tog[data-k="revs"], .tog[data-k="issues"], .panel[data-k="revs"], .panel[data-k="issues"],
+.stat.meter .bar, a[href="#project"], a[href="#costs"], .costlink { display: none !important; }
+.slip { border-left-color: var(--rule-2) !important; }
+.ronote { margin: 0; }
+</style>
+<script type="application/json" id="ledger-data">{"paragraphs":[{"id":"p01","order":1,"section":"Front matter","group":"","md":"*Joseph M. Hahn, Ph.D., JMH DataSciences · As of December 15, 2026*","words":11,"why":"Byline and 'as of' date; most sources are weeks old, so the date matters.","refs":[]},{"id":"p02","order":2,"section":"Front matter","group":"","md":"*An abbreviated version of this analysis ran in CUToday on December 14, 2026 as [\"A Password Ban Won't Settle Who Pays For A Customer's AI Agent.\"](https://www.cutoday.info/site/THE-tude/A-Password-Ban-Won-t-Settle-Who-Pays-For-A-Customer-s-AI-Agent)*","words":31,"why":"Points readers to the CUToday op-ed, which ran without links; the paper is its sourced backing.","refs":[]},{"id":"p03","order":3,"section":"Executive summary","group":"","md":"AI agents acting on behalf of customers are already inside online banking. They read\nbalances and, when allowed, move money. In October 2026 Axios reported that large US banks\nare detecting these agents inside customer accounts [1]. American Banker, citing an\nunnamed source, reported that one large bank watched an agent reset a customer's password,\nchange the approved transfer accounts and move $100,000 [2].","words":62,"why":"Opens on what readers may not know: agents are already inside online banking. The $100,000 case is the most concrete incident in the sources, so it leads.","refs":[{"n":1,"title":"Axios, \"Unvetted AI agents are accessing U.S. bank accounts,\" 2026-10-22.","url":"https://www.axios.com/2026/10/22/ai-agents-banks-unauthorized-accounts-access","link":"https://www.axios.com/2026/10/22/ai-agents-banks-unauthorized-accounts-access#:~:text=Major%20U.S.%20banks%20are%20detecting%20unauthorized","passage":"Major U.S. banks are detecting unauthorized third-party AI agents operating inside customer accounts, with some agents attempting to take actions that appear to be independent of user instructions, sources tell Axios.","note":"Axios reports banks detecting agents via unnamed sources; the banks' own public statements are in [2], [5] and [6].","support":"partly","quotes":[]},{"n":2,"title":"American Banker, \"Banks are blocking external AI agents. Is this sustainable?\" 2026-10-27.","url":"https://www.americanbanker.com/news/banks-are-blocking-external-ai-agents-is-this-sustainable","link":"https://www.americanbanker.com/news/banks-are-blocking-external-ai-agents-is-this-sustainable#:~:text=conducted%20a%20password%20reset%20on%20an%20account","passage":"ordinary-looking AI agent when it saw something shocking: The agent conducted a password reset on an account, accessed the account, changed the approved accounts to which money could be transferred, and moved $100,000 out of the account.","note":"","support":"supports","quotes":[]}]},{"id":"p04","order":4,"section":"Executive summary","group":"","md":"Banks can see only some of these agents, and I found no published count of them. The\nclearest signal is intent: 27% of Americans told an American Bankers Association (ABA)\nsurvey they were likely to let an agent manage their balances within a year [3].","words":44,"why":"Says plainly that nobody has counted these agents, and gives the best available signal of demand.","refs":[{"n":3,"title":"CU Today, \"Survey: 77% of Americans wary of letting AI move their money\" (Morning Consult for the American Bankers Association, Oct 9–12, 2026, 4,402 adults).","url":"https://www.cutoday.info/Fresh-Today/Survey-77-Of-Americans-Wary-Of-Letting-AI-Move-Their-Money-One-In-Five-Already-Asked-For-Financial-Credentials","link":"https://www.cutoday.info/Fresh-Today/Survey-77-Of-Americans-Wary-Of-Letting-AI-Move-Their-Money-One-In-Five-Already-Asked-For-Financial-Credentials#:~:text=only%2027%25%20of%20consumers%20are%20likely","passage":"The survey, conducted by Morning Consult and released during ABA's 2026 Annual Convention, found only 27% of consumers are likely to use an AI agent to autonomously manage their bank account balances or redirect deposits to higher-yield accounts over the next 12 months, while 61% say they are unlikely to do so.","note":"Source's question is narrower: agents that autonomously manage balances or redirect deposits.","support":"partly","quotes":[]}]},{"id":"p05","order":5,"section":"Executive summary","group":"","md":"The core problem is **delegated authority without identity**: the agent acts with the\ncustomer's authority, but the bank can't tell the agent from the customer. For each\nsession, an institution should be able to answer *who is acting, on whose authority, and\nwho pays when it goes wrong.* How existing liability rules apply to agents remains unclear\n[4].","words":57,"why":"States the thesis in one phrase and the three questions the rest of the paper answers.","refs":[{"n":4,"title":"Consumer Bankers Association, Agentic Symposium white paper, January 2026.","url":"https://consumerbankers.com/wp-content/uploads/2026/01/CBA-Agentic-Symposium-White-Paper-2026-01v2.pdf","link":"https://consumerbankers.com/wp-content/uploads/2026/01/CBA-Agentic-Symposium-White-Paper-2026-01v2.pdf#:~:text=As%20with%20Regulation%20E%2C%20it%20is%2C%20at%20best%2C%20unclear","passage":"Key issue for agentic payments: As with Regulation E, it is, at best, unclear whether a consumer's authorization of an AI agent to initiate purchases constitutes \"actual, implied, or apparent authority to use\" the consumer's credit card.","note":"","support":"supports","quotes":[]}]},{"id":"p06","order":6,"section":"Executive summary","group":"","md":"The largest banks have taken similar positions, which give smaller institutions a starting\npoint. Currently several block agents that log in with a customer's password, and some\nallow read-only access through approved connections [2][5][6]. Community banks and credit\nunions won't have to build these tools themselves, because the tools are expected to\narrive through the online-banking and card vendors they already use [7][8][9]. However,\neach institution will still have to connect, test and run them. Until those tools arrive,\nevery community bank and credit union should do three things:\n1. **Find out what the institution can see.** Ask its online-banking and fraud vendors,\n   and any bot-management vendor (which screens out automated traffic), how much of its\n   login traffic already comes from agents, and how they would tell.\n2. **Update the terms and tell customers.** Address AI tools and password sharing in the\n   online-banking agreement, and tell customers how to revoke an agent's access. Confirm\n   with the vendor what actually ends that access, since a password change may not end an\n   existing session or token.\n3. **Ask vendors for their agent plans.** Put read-only agent access, agent identification\n   and extra checks on money movement on the agenda of the next vendor review.","words":199,"why":"Gives the default playbook (the big banks' shared core) and three actions; the vendor sentence explains why small institutions needn't build it themselves.","refs":[{"n":2,"title":"American Banker, \"Banks are blocking external AI agents. Is this sustainable?\" 2026-10-27.","url":"https://www.americanbanker.com/news/banks-are-blocking-external-ai-agents-is-this-sustainable","link":"https://www.americanbanker.com/news/banks-are-blocking-external-ai-agents-is-this-sustainable#:~:text=confirmed%20that%20the%20bank%20has%20taken%20steps%20to%20block","passage":"A Wells Fargo spokeswoman confirmed that the bank has taken steps to block unauthorized agents from accessing customer accounts. Its online access agreement also holds customers responsible for the actions of their AI agents.","note":"Passage as read earlier; American Banker now shows Tavily only a teaser.","support":"supports","quotes":[]},{"n":5,"title":"PYMNTS, 2026-10-19 (Citi, Bank of America, Schwab statements).","url":"https://www.pymnts.com/?p=4326961","link":"https://www.pymnts.com/?p=4326961#:~:text=Citi%20lets%20certain%20authorized%20open%20banking%20providers","passage":"Dimon told analysts on the same call that customers who use outside agents should understand \"the liability transfer.\" Citi lets certain authorized open banking providers retrieve account information in read-only form, according to the FT report.","note":"","support":"supports","quotes":[]},{"n":6,"title":"CNBC, on Jamie Dimon and JPMorgan blocking outside AI agents, 2026-10-13.","url":"https://www.cnbc.com/2026/10/13/jpmorgan-ai-agents-account-access.html","link":"https://www.cnbc.com/2026/10/13/jpmorgan-ai-agents-account-access.html#:~:text=we%20do%20not%20permit%20third%20parties%20to%20access%20accounts","passage":"Because it is not safe, we do not permit third parties to access accounts by obtaining customers' banking credentials and logging in on their behalf,\" the spokeswoman said.","note":"","support":"supports","quotes":[]},{"n":7,"title":"Q2, \"Personal agents and banking: how to adapt to an emerging channel,\" 2026-10-26.","url":"https://www.q2.com/blog/personal-agents-and-banking-how-to-adapt-to-an-emerging-channel","link":"https://www.q2.com/blog/personal-agents-and-banking-how-to-adapt-to-an-emerging-channel#:~:text=Digital%20Banking%20MCP%2C%20now%20in%20testing","passage":"Q2's Digital Banking MCP, now in testing with early access customers, lets account holders grant consent at the FI's own login. FIs can then set action-level permissions and see which agents are connected and what they're allowed to do.","note":"","support":"supports","quotes":[]},{"n":8,"title":"PYMNTS, \"Mastercard deploys new risk insights to support agentic payments,\" 2026-09-30.","url":"https://www.pymnts.com/mastercard/2026/mastercard-deploys-new-risk-insights-to-support-agentic-payments/","link":"https://www.pymnts.com/mastercard/2026/mastercard-deploys-new-risk-insights-to-support-agentic-payments/#:~:text=probability%20score%20that%20indicates","passage":"The new services include a probability score that indicates the likelihood that a transaction was initiated by an AI agent. They also include new agentic trust and intelligence signals that answer questions about whether the activity is unusual and whether it requires additional review, per the release.","note":"Supports Mastercard's issuer tools; it doesn't mention community banks.","support":"partly","quotes":[]},{"n":9,"title":"Visa, \"Visa announces global expansion of Agentic Ready program,\" 2026-04-29.","url":"https://investor.visa.com/news/news-details/2026/Visa-Announces-Global-Expansion-of-Agentic-Ready-Program/default.aspx","link":"https://investor.visa.com/news/news-details/2026/Visa-Announces-Global-Expansion-of-Agentic-Ready-Program/default.aspx#:~:text=Visa%20Agentic%20Ready%20provides%20banks%20and%20issuing%20partners","passage":"\"Visa Agentic Ready provides banks and issuing partners with a structured path to testing agent-initiated payments, learning what works, and ensuring global readiness as these experiences reach scale.\"","note":"","support":"supports","quotes":[]}]},{"id":"p07","order":7,"section":"Current practice: are customer agents allowed?","group":"","md":"**Agent-specific rules remain uncertain.** No rule from the bank and credit-union\nregulators (the Federal Deposit Insurance Corporation, National Credit Union\nAdministration, Federal Reserve and Office of the Comptroller of the Currency, or OCC) or\nthe Consumer Financial Protection Bureau (CFPB) addresses customers' agents. A November 4,\n2026 framework for the OCC's own examiners calls customer and fintech agents \"that the\nbank does not control\" a channel risk, but sets no new expectations for banks [10]. A law\nfirm reports that the federal bank regulators have begun asking banks of all sizes how\nthey govern their own AI agents [11]. On December 3, 2026, New York's Department of\nFinancial Services formally asked for information on how consumers use AI agents with\nfinancial institutions [12]. Both are information gathering, not new expectations. No\nindustry standard exists yet.","words":132,"why":"Answers 'are agents allowed?': no rule exists. Names the regulators, then the information gathering now under way, including New York's request.","refs":[{"n":10,"title":"Office of the Comptroller of the Currency (OCC), Bulletin 2026-54, \"Super Intelligence: Supervisory Framework,\" 2026-11-04, Section 2.10.","url":"https://www.occ.gov/news-issuances/news-releases/2026/nr-occ-2026-97a.pdf","link":"https://www.occ.gov/news-issuances/news-releases/2026/nr-occ-2026-97a.pdf","passage":"External SI agent interactions: Customer, counterparty, fintech, or agentic-commerce systems that the bank does not control could present channel risk. Identity, provenance, delegation, authentication, monitoring, velocity limits, dispute handling, suspension, and revocation may be calibrated to the action requested.","note":"Section 2.10, Operational Resilience. The bulletin says the framework 'does not establish supervisory expectations for banks.' Read with pdftotext on 2026-11-05.","support":"supports","quotes":[{"q":"that the bank does not control","found":true}]},{"n":11,"title":"Cullen and Dykman LLP, \"AI Agents and Financial Institutions: Banks and Credit Unions Tighten Controls as Regulators Ask Questions,\" 2026-12-04.","url":"https://www.cullenllp.com/blog/ai-agents-and-financial-institutions-banks-and-credit-unions-tighten-controls-as-regulators-ask-questions","link":"https://www.cullenllp.com/blog/ai-agents-and-financial-institutions-banks-and-credit-unions-tighten-controls-as-regulators-ask-questions#:~:text=These%20inquiries%20have%20been%20described%20as%20information%20gathering","passage":"the New York State Department of Financial Services (\"DFS\") (collectively, the \"Agencies\") have begun questioning banks about how they govern these systems. ... written and verbal questions to large, mid-sized and smaller banks regarding limits on AI systems, who monitors and approves their actions ... These inquiries have been described as information gathering rather than new expectations.","note":"Cullen and Dykman client alert, 2026-12-04. A law firm's account of supervisory questions, not the agencies' own words.","support":"supports","quotes":[]},{"n":12,"title":"New York State Department of Financial Services, Industry Letter, \"Request for Information Regarding Consumer-Facing Agentic AI,\" 2026-12-03.","url":"https://www.dfs.ny.gov/industry-guidance/industry-letters/il20261203-Request-for-Information-Regarding-Consumer-Facing-Agentic-AI","link":"https://www.dfs.ny.gov/industry-guidance/industry-letters/il20261203-Request-for-Information-Regarding-Consumer-Facing-Agentic-AI#:~:text=DFS%20is%20issuing%20this%20RFI%20to%20better%20understand","passage":"DFS is issuing this RFI to better understand the current state of agentic AI deployment, plans for the future, the potential benefits and harms to consumers and markets, and what potential safeguards can be deployed to maximize benefits and mitigate risks. ... this RFI is focused on how consumers are, or may in the future, interact with AI agents for financial purposes","note":"NY DFS Industry Letter, 2026-12-03. Read on 2026-12-14.","support":"supports","quotes":[]}]},{"id":"p08","order":8,"section":"Current practice: are customer agents allowed?","group":"","md":"**So each institution decides for itself**, through its account agreement and its\nsecurity controls. Public positions fall into four overlapping approaches:","words":21,"why":"Sets up the four overlapping approaches so readers can place their own institution.","refs":[]},{"id":"p09","order":9,"section":"Current practice: are customer agents allowed?","group":"So each institution decides for itself","md":"- **Block agents that log in, allow read-only.** Citi and JPMorgan bar outside agents from\n  logging in with customers' passwords but allow read-only access through approved\n  connections [5][6], and Wells Fargo is blocking unauthorized agents [2]. The Bank Policy\n  Institute, which represents large banks, says banks should block agents on unapproved\n  channels for now [13]. Its principles say agents should use channels banks authorize for\n  them, and customers should approve consequential actions such as moving money [14].","words":72,"why":"The most common big-bank stance, each bank sourced separately, plus BPI's move from 'block for now' to principles for letting agents in.","refs":[{"n":2,"title":"American Banker, \"Banks are blocking external AI agents. Is this sustainable?\" 2026-10-27.","url":"https://www.americanbanker.com/news/banks-are-blocking-external-ai-agents-is-this-sustainable","link":"https://www.americanbanker.com/news/banks-are-blocking-external-ai-agents-is-this-sustainable#:~:text=confirmed%20that%20the%20bank%20has%20taken%20steps%20to%20block","passage":"A Wells Fargo spokeswoman confirmed that the bank has taken steps to block unauthorized agents from accessing customer accounts. Its online access agreement also holds customers responsible for the actions of their AI agents.","note":"Passage as read earlier; American Banker now shows Tavily only a teaser.","support":"supports","quotes":[]},{"n":5,"title":"PYMNTS, 2026-10-19 (Citi, Bank of America, Schwab statements).","url":"https://www.pymnts.com/?p=4326961","link":"https://www.pymnts.com/?p=4326961#:~:text=Citi%20lets%20certain%20authorized%20open%20banking%20providers","passage":"Dimon told analysts on the same call that customers who use outside agents should understand \"the liability transfer.\" Citi lets certain authorized open banking providers retrieve account information in read-only form, according to the FT report.","note":"","support":"supports","quotes":[]},{"n":6,"title":"CNBC, on Jamie Dimon and JPMorgan blocking outside AI agents, 2026-10-13.","url":"https://www.cnbc.com/2026/10/13/jpmorgan-ai-agents-account-access.html","link":"https://www.cnbc.com/2026/10/13/jpmorgan-ai-agents-account-access.html#:~:text=we%20do%20not%20permit%20third%20parties%20to%20access%20accounts","passage":"Because it is not safe, we do not permit third parties to access accounts by obtaining customers' banking credentials and logging in on their behalf,\" the spokeswoman said.","note":"","support":"supports","quotes":[]},{"n":13,"title":"Bank Policy Institute, \"AI Agents Should Not Access Financial Accounts Just Yet,\" 2026-11-20.","url":"https://bpi.com/ai-agents-should-not-access-financial-accounts-just-yet","link":"https://bpi.com/ai-agents-should-not-access-financial-accounts-just-yet#:~:text=should%20attempt%20to%20block%20agent%20access%20over%20unapproved%20channels","passage":"Until agentic AI risk management practices are robust enough to make accessing financial accounts safe, banks and other financial institutions should attempt to block agent access over unapproved channels and warn customers that they allow agent access to bank accounts at their own risk.","note":"","support":"supports","quotes":[]},{"n":14,"title":"Bank Policy Institute, \"Principles for AI Agents Accessing Customers' Bank Accounts,\" 2026-12-08.","url":"https://bpi.com/principles-for-ai-agents-accessing-customers-bank-accounts","link":"https://bpi.com/principles-for-ai-agents-accessing-customers-bank-accounts#:~:text=secure%20channels%20authorized%20by%20banks%20for%20agent%20use","passage":"Agents should access banking services through secure channels authorized by banks for agent use rather than using customer login credentials or sensitive account information to access or transact using customer accounts. ... Actions that move money, change account access or create financial commitments warrant stronger protections than informational tasks. Customers should have to approve consequential decisions.","note":"BPI principles 2 and 5, 2026-12-08. Read on 2026-12-14.","support":"supports","quotes":[]}]},{"id":"p10","order":10,"section":"Current practice: are customer agents allowed?","group":"So each institution decides for itself","md":"- **Allocate agent risk by contract.** Wells Fargo's agreement, effective November 24,\n  2026, deems an agent's instructions \"authorized directly by you\" [2][15]. JPMorgan's\n  makes the customer responsible even where the agent \"exceeds the authority you gave it\"\n  [16]. Citi's warns that customers who use agents may not be reimbursed even for a hack\n  that doesn't involve the agent [17].","words":55,"why":"The contract route: shift agent risk to the customer. Wells Fargo, JPMorgan and Citi are the published examples.","refs":[{"n":2,"title":"American Banker, \"Banks are blocking external AI agents. Is this sustainable?\" 2026-10-27.","url":"https://www.americanbanker.com/news/banks-are-blocking-external-ai-agents-is-this-sustainable","link":"https://www.americanbanker.com/news/banks-are-blocking-external-ai-agents-is-this-sustainable#:~:text=deemed%20to%20have%20been%20initiated%20and%20authorized%20directly%20by%20you","passage":"\"any instructions, actions, or transactions initiated by the AI agent are deemed to have been initiated and authorized directly by you, without further verification, and we have no obligation to investigate the validity or scope of such authority,\" the agreement states.","note":"","support":"supports","quotes":[]},{"n":15,"title":"Wells Fargo, online banking updates (Online Access Agreement effective 2026-11-24).","url":"https://www.wellsfargo.com/mobile-online-banking/updates/","link":"https://www.wellsfargo.com/mobile-online-banking/updates/#:~:text=may%20be%20treated%20as%20if%20they%20came%20directly%20from%20you","passage":"requests submitted through the tool may be treated as if they came directly from you, and we included your responsibilities for managing the tool's access to your accounts.","note":"","support":"supports","quotes":[]},{"n":16,"title":"JPMorgan Chase, Digital Services Agreement, last updated October 2026 (credential and External AI changes effective 2026-10-27), Section 9.","url":"https://static.chasecdn.com/content/dam/legal-agreements/library/en/dsa_la/versions/dsa_la.pdf","link":"https://static.chasecdn.com/content/dam/legal-agreements/library/en/dsa_la/versions/dsa_la.pdf#:~:text=exceeds%20the%20authority%20you%20gave%20it","passage":"You are responsible for any actions or transactions entered or requested by the Agent and for any actions or errors that may result from the Agent's incorrect interpretation or implementation of your instructions, if it performs unintended actions or exceeds the authority you gave it.","note":"Re-fetched 2026-12-14 in full: the 'exceeds the authority you gave it' clause is in the AI Agent Terms; the header now reads 'Last updated: June 2026', so the paper gives no date.","support":"supports","quotes":[{"q":"exceeds the authority you gave it","found":true}]},{"n":17,"title":"Reuters, \"US banks face pushback on efforts to shift liability for AI agents to consumers,\" 2026-12-07.","url":"https://www.reuters.com/legal/transactional/us-banks-face-pushback-efforts-shift-liability-ai-agents-consumers-2026-12-07/","link":"https://www.kitco.com/news/off-the-wire/2026-12-07/us-banks-face-pushback-efforts-shift-liability-ai-agents-consumers#:~:text=Citi%20also%20recently%20updated%20its%20online%20banking%20terms","passage":"Citi also recently updated its online banking terms, opens new tab to say, among other warnings, that customers who use AI agents may no longer be reimbursed by the bank if their account is hacked, even when that hack doesn't directly involve the AI agent. Like Wells Fargo, Citi said it is not responsible for investigating whether a transaction was authorized by a consumer or was the result of a rogue agent.","note":"Checked 2026-12-14 against the full Reuters wire copy on Kitco; reuters.com blocks automated reads.","support":"supports","quotes":[]}]},{"id":"p11","order":11,"section":"Current practice: are customer agents allowed?","group":"So each institution decides for itself","md":"- **Discourage them.** Bank of America emailed customers in late October 2026 asking them not to give\n  their banking password to an AI assistant [18].","words":23,"why":"Bank of America's customer email shows the softest response.","refs":[{"n":18,"title":"TechCrunch, \"Bank of America kindly asks that you don't share your banking password with your AI assistant,\" 2026-10-27.","url":"https://techcrunch.com/2026/10/27/bank-of-america-kindly-asks-that-you-dont-share-your-banking-password-with-your-ai-assistant/","link":"https://techcrunch.com/2026/10/27/bank-of-america-kindly-asks-that-you-dont-share-your-banking-password-with-your-ai-assistant/#:~:text=In%20an%20email%20blast%20to%20customers","passage":"In an email blast to customers titled \"Protecting your finances in the AI World,\" Bank of America urged customers to never share their username and password with another person or an outside service, \"including an AI-enabled tool or agent that offers to act on your behalf.\"","note":"","support":"supports","quotes":[]}]},{"id":"p12","order":12,"section":"Current practice: are customer agents allowed?","group":"So each institution decides for itself","md":"- **Allow them through official connections.** Investing moved first: brokerages including\n  Robinhood, Public, Interactive Brokers and Webull offer official agent connections, each\n  with its own limits [19]. Chime, an app-based banking company, told investors in\n  November 2026 that it is building connections so members can use their own agents while\n  controlling what those agents can do [20].","words":54,"why":"Official connections, so the four approaches stay complete: the brokerages show investing moved first (which matters to the startup audience), and Chime is the bank example.","refs":[{"n":19,"title":"StockBrokers.com, \"Best brokers for AI agents,\" 2026-09-16.","url":"https://www.stockbrokers.com/guides/ai-agent-brokers","link":"https://www.stockbrokers.com/guides/ai-agent-brokers#:~:text=Robinhood%20confines%20the%20agent%20to%20a%20separate%20account","passage":"Interactive Brokers keeps execution outside the AI session by default, so the agent writes an instruction you submit yourself from an IBKR platform. ... Webull's hosted server now holds every order until you confirm it in Webull. Robinhood confines the agent to a separate account, though it can still read every account you hold. Public offers a dedicated account for agent trading but does not require one.","note":"The guide was updated since it was first read; passage as fetched 2026-12-14.","support":"supports","quotes":[]},{"n":20,"title":"American Banker, \"Chime puts out the welcome mat for external AI agents,\" 2026-11-05.","url":"https://www.americanbanker.com/payments/news/chime-puts-out-the-welcome-mat-for-external-ai-agents","link":"https://www.americanbanker.com/payments/news/chime-puts-out-the-welcome-mat-for-external-ai-agents","passage":"Chime is building secure connections to general-purpose AI agents, which will allow Chime members to use their preferred agent while staying in control of who can access their accounts and what actions agents can take with their money, CEO Chris Britt said on the company's third-quarter earnings call.","note":"American Banker, 2026-11-05. Passage as read on 2026-11-06; the page now shows Tavily only its navigation.","support":"supports","quotes":[]}]},{"id":"p13","order":13,"section":"Current practice: are customer agents allowed?","group":"","md":"I found almost no public statements from community banks or credit unions. But most\nonline-banking terms already require customers to log in themselves, so an agent using a\ncustomer's password usually breaks the agreement even with the customer's permission [1].\nThat rule is hard to enforce, because the institution often cannot see when a customer\nbreaks it.","words":56,"why":"Turns the survey back on the reader: their terms probably forbid password sharing already, and they often can't see when it's broken.","refs":[{"n":1,"title":"Axios, \"Unvetted AI agents are accessing U.S. bank accounts,\" 2026-10-22.","url":"https://www.axios.com/2026/10/22/ai-agents-banks-unauthorized-accounts-access","link":"https://www.axios.com/2026/10/22/ai-agents-banks-unauthorized-accounts-access#:~:text=Even%20if%20permitted%20by%20the%20user","passage":"These are generally situations when an agent or AI assistant accesses a human's account with the user's permission and login credentials. Even if permitted by the user, this goes against the guidelines of most banks requiring that humans log in to their own accounts.","note":"","support":"supports","quotes":[]}]},{"id":"p14","order":14,"section":"Current practice: are customer agents allowed?","group":"","md":"**Best practice is just forming.** The Independent Community Bankers of America (ICBA) has\nasked the National Institute of Standards and Technology (NIST), whose security guidance\nbanks widely follow, to include \"Know Your Agent\" checks in its work on AI agents [21].\nThese would be the agent version of Know Your Customer, the identity checks banks already\nrun on new customers.","words":59,"why":"Best practice is forming; ICBA, the reader's own trade group, is pushing for Know Your Agent checks.","refs":[{"n":21,"title":"ICBA, \"ICBA guidance on AI agent systems must reflect the realities of community banking\" (letter to NIST), 2026-03-11.","url":"https://www.icba.org/web/payments/w/icba-guidance-on-ai-agent-systems-must-reflect-the-realities-of-community-banking","link":"https://www.icba.org/web/payments/w/icba-guidance-on-ai-agent-systems-must-reflect-the-realities-of-community-banking#:~:text=Know%20Your%20Agent","passage":"NIST should encourage strong identity orchestration to support a \"Know Your Agent\" approach so institutions can identify which agent is acting, what it is authorized to do, and who approved that authority.","note":"","support":"supports","quotes":[{"q":"Know Your Agent","found":true}]}]},{"id":"p15","order":15,"section":"What's changing","group":"","md":"**How agents get in.** An agent can use the customer's username and password (a\n*credential agent*), work inside the customer's logged-in session, or hold an approved\ntoken from the bank. A credential agent running on the AI company's servers arrives from\nan unfamiliar cloud device, which can trip multi-factor authentication (MFA), though a\ncustomer can still pass along the one-time code. Some banks now block such traffic [2]. An\nagent working in a browser where the customer is already signed in can pass for the\ncustomer without a new login, and many banks won't know whether the customer directed it\n[1].","words":99,"why":"Explains the ways agents get in, because the visibility argument depends on the difference between cloud and in-browser agents.","refs":[{"n":1,"title":"Axios, \"Unvetted AI agents are accessing U.S. bank accounts,\" 2026-10-22.","url":"https://www.axios.com/2026/10/22/ai-agents-banks-unauthorized-accounts-access","link":"https://www.axios.com/2026/10/22/ai-agents-banks-unauthorized-accounts-access#:~:text=Many%20banks%20are%20broadly%20not%20able%20to%20parse","passage":"Many banks are broadly not able to parse whether activity in a customer's account was directed by the customer or by an agent acting independently.","note":"Passage as read earlier; Axios attributes it to unnamed sources.","support":"partly","quotes":[]},{"n":2,"title":"American Banker, \"Banks are blocking external AI agents. Is this sustainable?\" 2026-10-27.","url":"https://www.americanbanker.com/news/banks-are-blocking-external-ai-agents-is-this-sustainable","link":"https://www.americanbanker.com/news/banks-are-blocking-external-ai-agents-is-this-sustainable#:~:text=Some%20banks%20try%20to%20detect%20AI%20agents%20by%20their%20IP%20addresses","passage":"For instance, they can quickly learn to copy the typing and clicking patterns of human customers. Some banks try to detect AI agents by their IP addresses, for instance blocking those coming from Anthropic or Meta, but they can come in through proxies, he said.","note":"","support":"supports","quotes":[]}]},{"id":"p16","order":16,"section":"What's changing","group":"","md":"**The door being built.** A sanctioned way in, one that shows who the agent is and limits\nwhat it can do, is taking shape in three places:","words":27,"why":"Introduces the three places a sanctioned way in is being built.","refs":[]},{"id":"p17","order":17,"section":"What's changing","group":"The door being built","md":"- **Data access.** Open-banking *aggregators* such as Plaid, which connect apps to bank\n  accounts, can provide an app with a *token*, which is a revocable and usually read-only\n  key, so the app never holds the password. However, some aggregator connections still use\n  passwords, so an institution should ask its aggregators which kind they use [6]. Q2, an\n  online-banking vendor to many community banks, is testing an *MCP server*, built on the\n  Model Context Protocol, which is an open standard for linking AI assistants to other\n  systems [7]. An MCP server's limits are only what the institution or vendor builds in\n  [22].","words":97,"why":"Explains aggregator tokens and MCP servers from scratch; Q2 is here because it serves community banks.","refs":[{"n":6,"title":"CNBC, on Jamie Dimon and JPMorgan blocking outside AI agents, 2026-10-13.","url":"https://www.cnbc.com/2026/10/13/jpmorgan-ai-agents-account-access.html","link":"https://www.cnbc.com/2026/10/13/jpmorgan-ai-agents-account-access.html#:~:text=if%20Plaid%20or%20another%20connector%20has%20the%20user%27s%20credentials","passage":"AI agents can access some customer data from Chase accounts in a read-only fashion, such as customer balances, if Plaid or another connector has the user's credentials.","note":"","support":"supports","quotes":[]},{"n":7,"title":"Q2, \"Personal agents and banking: how to adapt to an emerging channel,\" 2026-10-26.","url":"https://www.q2.com/blog/personal-agents-and-banking-how-to-adapt-to-an-emerging-channel","link":"https://www.q2.com/blog/personal-agents-and-banking-how-to-adapt-to-an-emerging-channel#:~:text=Digital%20Banking%20MCP%2C%20now%20in%20testing","passage":"Q2's Digital Banking MCP, now in testing with early access customers, lets account holders grant consent at the FI's own login. FIs can then set action-level permissions and see which agents are connected and what they're allowed to do.","note":"","support":"supports","quotes":[]},{"n":22,"title":"NSA, \"Model Context Protocol (MCP): Security Design Considerations for AI-Driven Automation,\" May 2026.","url":"https://www.nsa.gov/Portals/75/documents/Cybersecurity/CSI_MCP_SECURITY.pdf","link":"https://www.nsa.gov/Portals/75/documents/Cybersecurity/CSI_MCP_SECURITY.pdf","passage":"Model Context Protocol (MCP) has become the de facto standard for enabling communication across a growing ecosystem of artificial intelligence (AI) driven services.","note":"NSA's guidance covers MCP security design; the point that the protocol doesn't enforce limits by itself also rests on the MCP authorization spec, where authorization is optional.","support":"partly","quotes":[]}]},{"id":"p18","order":18,"section":"What's changing","group":"The door being built","md":"- **Agent identity.** Poppy, a draft protocol formally called the Personal Agent Protocol,\n  would let agents identify themselves and work within limits the customer sets; Bank of\n  America and Wells Fargo are among its early participants [23]. Another draft standard,\n  Web Bot Auth, lets agents sign their requests [24].","words":46,"why":"Efforts to make agents identify themselves: Poppy (with early bank participants) and Web Bot Auth.","refs":[{"n":23,"title":"American Banker, \"Why some banks are exploring bring-your-own AI agent,\" 2026-10-15.","url":"https://www.americanbanker.com/payments/news/why-some-banks-are-exploring-bring-your-own-ai-agent","link":"https://www.americanbanker.com/payments/news/why-some-banks-are-exploring-bring-your-own-ai-agent#:~:text=have%20joined%20the%20Personal%20Agent%20Protocol","passage":"Key insight: Bank of America, BBVA, Synchrony, and Wells Fargo have joined the Personal Agent Protocol, a framework that allows companies to set parameters for what AI agents can do.","note":"","support":"supports","quotes":[]},{"n":24,"title":"IETF, draft-ietf-webbotauth-httpsig-protocol-00, 2026-09-01.","url":"https://datatracker.ietf.org/doc/draft-ietf-webbotauth-httpsig-protocol/","link":"https://datatracker.ietf.org/doc/draft-ietf-webbotauth-httpsig-protocol/","passage":"HTTP Message Signatures for automated traffic. draft-ietf-webbotauth-httpsig-protocol-00","note":"The draft's title, 'HTTP Message Signatures for automated traffic', supports 'lets agents sign their requests'; Tavily reads only the metadata page.","support":"supports","quotes":[]}]},{"id":"p19","order":19,"section":"What's changing","group":"The door being built","md":"- **Card payments.** Mastercard issues stand-in card numbers for agents' purchases, so\n  banks and merchants can recognize a transaction an agent made [8][25]. Visa runs a\n  similar program [9].","words":26,"why":"Card payments are where agent identity is furthest along.","refs":[{"n":8,"title":"PYMNTS, \"Mastercard deploys new risk insights to support agentic payments,\" 2026-09-30.","url":"https://www.pymnts.com/mastercard/2026/mastercard-deploys-new-risk-insights-to-support-agentic-payments/","link":"https://www.pymnts.com/mastercard/2026/mastercard-deploys-new-risk-insights-to-support-agentic-payments/#:~:text=Mastercard%20has%20also%20developed%20agentic%20tokens","passage":"Mastercard has also developed agentic tokens and standards intended to support agent-initiated transactions, and the company is working with merchants around those standards while keeping the consumer in control of the decision, Aikat said.","note":"Confirms agentic tokens exist; Mastercard's own description is [25].","support":"partly","quotes":[]},{"n":9,"title":"Visa, \"Visa announces global expansion of Agentic Ready program,\" 2026-04-29.","url":"https://investor.visa.com/news/news-details/2026/Visa-Announces-Global-Expansion-of-Agentic-Ready-Program/default.aspx","link":"https://investor.visa.com/news/news-details/2026/Visa-Announces-Global-Expansion-of-Agentic-Ready-Program/default.aspx#:~:text=Visa%20Agentic%20Ready%20provides%20banks%20and%20issuing%20partners","passage":"\"Visa Agentic Ready provides banks and issuing partners with a structured path to testing agent-initiated payments, learning what works, and ensuring global readiness as these experiences reach scale.\"","note":"Supports 'Visa runs a similar program'; the tokens claim is Mastercard's alone.","support":"supports","quotes":[]},{"n":25,"title":"Mastercard, \"Mastercard unveils Agent Pay, pioneering agentic payments technology to power commerce in the age of AI,\" 2025-04-29.","url":"https://www.mastercard.com/news/press/2025/april/mastercard-unveils-agent-pay-pioneering-agentic-payments-technology-to-power-commerce-in-the-age-of-ai/","link":"https://www.mastercard.com/news/press/2025/april/mastercard-unveils-agent-pay-pioneering-agentic-payments-technology-to-power-commerce-in-the-age-of-ai/#:~:text=recognize%20the%20transactions%20that%20are%20facilitated%20by%20intelligent%20agents","passage":"The program introduces Mastercard Agentic Tokens, which build upon proven tokenization capabilities that today power global commerce solutions like mobile contactless payments, secure card-on-file, and Mastercard Payment Passkeys ... Every player in the value chain, from consumers to issuers and merchants, will be able to recognize the transactions that are facilitated by intelligent agents, delivering greater transparency.","note":"Mastercard's own announcement, read 2026-12-14. It doesn't say tokens are tied to one agent or can be cancelled without replacing the card.","support":"supports","quotes":[]}]},{"id":"p20","order":20,"section":"What's changing","group":"","md":"Most of these are drafts or pilots, and I found no community bank or credit union publicly\nlive on any. Institutions that rent their online banking and card processing from vendors\nsuch as Q2, Jack Henry, Fiserv and FIS will get agent access through those vendors, on\neach vendor's timetable and terms. Q2 says each institution will still choose its own\nposture [7]. Federal bank regulators said in September 2026 that the dominance of a few\nlarge providers limits community banks' negotiating power [26].","words":82,"why":"The key strategic point: the door arrives through vendors, so the vendor relationship is the lever.","refs":[{"n":7,"title":"Q2, \"Personal agents and banking: how to adapt to an emerging channel,\" 2026-10-26.","url":"https://www.q2.com/blog/personal-agents-and-banking-how-to-adapt-to-an-emerging-channel","link":"https://www.q2.com/blog/personal-agents-and-banking-how-to-adapt-to-an-emerging-channel#:~:text=Digital%20Banking%20MCP%2C%20now%20in%20testing","passage":"Q2's Digital Banking MCP, now in testing with early access customers, lets account holders grant consent at the FI's own login. FIs can then set action-level permissions and see which agents are connected and what they're allowed to do.","note":"","support":"supports","quotes":[]},{"n":26,"title":"Federal Reserve Board, FDIC and OCC, \"Joint Statement on Community Banks' Engagement with Core Service Providers,\" 2026-09-11.","url":"https://www.occ.gov/news-issuances/news-releases/2026/nr-ia-2026-77b.pdf","link":"https://www.occ.gov/news-issuances/news-releases/2026/nr-ia-2026-77b.pdf","passage":"The agencies are also aware that a significant percentage of the core provider market is represented by just a few large providers, which limits CBOs' negotiating power.","note":"Joint statement of the Federal Reserve Board, FDIC and OCC, 2026-09-11; its core providers include online banking. NCUA is not a party.","support":"supports","quotes":[]}]},{"id":"p22","order":22,"section":"Why it's hard","group":"","md":"**Identity.** An institution cannot reliably tell a customer from the customer's agent, or\nthe customer's agent from a hijacked one. One fraud vendor argues that a legitimate agent\nand a malicious one can look identical to the bank, and differ only in what each is trying\nto do. Banks also check whether a session types, moves the mouse and scrolls like a person\n(behavioral biometrics), but agents can pace themselves to look human [27].","words":73,"why":"Why identity is hard: even fraud vendors can't reliably tell customer, agent and hijacked agent apart.","refs":[{"n":27,"title":"BioCatch, \"Is that your customer, their agent, or someone (or something) else?\" 2026-07-30.","url":"https://www.biocatch.com/blog/is-that-your-customer-their-agent-or-someone-or-something-else","link":"https://www.biocatch.com/blog/is-that-your-customer-their-agent-or-someone-or-something-else#:~:text=What%20distinguishes%20a%20good%20agent%20from%20a%20bad%20agent","passage":"To banks, these actions may appear identical. What distinguishes a good agent from a bad agent is what they're trying to do.","note":"","support":"supports","quotes":[]}]},{"id":"p23","order":23,"section":"Why it's hard","group":"","md":"**Authority.** When an agent holds the password, consent is all or nothing. Most banks\ngive customers no way to say \"read balances, don't pay anyone.\" The pattern to fear is the\n$100,000 case: a password reset, then changed payees, then money out [2]. Fresh approval\nat each money-moving step would likely close much of that gap, but it also removes much of\nwhat customers want an agent for.","words":67,"why":"Why authority is hard: a password gives all-or-nothing consent. Ties back to the $100,000 sequence.","refs":[{"n":2,"title":"American Banker, \"Banks are blocking external AI agents. Is this sustainable?\" 2026-10-27.","url":"https://www.americanbanker.com/news/banks-are-blocking-external-ai-agents-is-this-sustainable","link":"https://www.americanbanker.com/news/banks-are-blocking-external-ai-agents-is-this-sustainable#:~:text=conducted%20a%20password%20reset%20on%20an%20account","passage":"ordinary-looking AI agent when it saw something shocking: The agent conducted a password reset on an account, accessed the account, changed the approved accounts to which money could be transferred, and moved $100,000 out of the account.","note":"","support":"supports","quotes":[]}]},{"id":"p24","order":24,"section":"Why it's hard","group":"","md":"**Liability.** Regulation E, the federal rule on consumers' electronic transfers, says a\ntransfer by someone the consumer \"furnished\" the access device to, with authority to make\ntransfers, is not \"unauthorized\" [28]. So a customer who gave an agent their password and\nauthority to move money may bear the loss, even for transfers beyond what they asked for,\nuntil they tell the institution the agent is no longer authorized. But a transfer by\nsomeone who got the credentials through fraud can count as unauthorized [28], and a\nhijacked agent may look more like that case. For an unauthorized transfer, the customer's\nshare is limited. If a password or other access device was lost or stolen, it is generally\ncapped at $50 when reported within two business days of learning of the loss, or $500 if\nlater. Otherwise the customer owes nothing if they report within 60 days of the statement.\nThe institution bears the rest. A customer who doesn't report within 60 days of the\nstatement can be liable without limit for later transfers a timely report would have\nstopped [29]. In a lawsuit, the institution must prove the transfer was authorized or that\nthe customer is liable [30], and account agreements cannot waive these rights [31].\n\n**No one has settled how these rules apply to agents.** I found no regulator or court\nruling that does; the official interpretations speak of a \"person\" [28]. The Consumer\nBankers Association called the question, for cards and Regulation E alike, \"at best,\nunclear\" [4]. It has since told Congress that giving an agent credentials or application\nprogramming interface (API) keys \"constitutes 'furnishing' the access device\" [32]. Lead\nBank, a Kansas City bank that serves fintechs, has proposed the opposite: that a consumer\nnot be liable when an agent exceeds its delegated authority [33]. The Bank Policy\nInstitute would split the loss. Transactions through a customer's agent would be\n\"generally authorized by the consumer\", but AI providers would be liable for their agents'\nconduct, for acts the customer didn't expressly authorize and for compromises of their\nsystems [14]. In December 2026 Rohit Chopra, head of California's Business and Consumer\nServices Agency, said banks' new agent terms may overstate their authority to shift these\nlosses onto customers, and that other states will look at them too [17].\n\n**Wire transfers follow different rules.** Regulation E doesn't cover them, and it covers\nonly consumer accounts. For domestic wires, state commercial law makes a payment order the\ncustomer's own, \"whether or not authorized\", if it passed a commercially reasonable\nsecurity procedure the customer agreed to and the bank followed in good faith [34]. An\nagent using the customer's login could well pass. Ask the institution's lawyers how these\nrules apply to its accounts.","words":442,"why":"The legal core for risk and compliance: how Regulation E might apply, the positions taken (CBA, Lead Bank, BPI), why contracts can't waive it, and the wire-transfer gap.","refs":[{"n":4,"title":"Consumer Bankers Association, Agentic Symposium white paper, January 2026.","url":"https://consumerbankers.com/wp-content/uploads/2026/01/CBA-Agentic-Symposium-White-Paper-2026-01v2.pdf","link":"https://consumerbankers.com/wp-content/uploads/2026/01/CBA-Agentic-Symposium-White-Paper-2026-01v2.pdf#:~:text=As%20with%20Regulation%20E%2C%20it%20is%2C%20at%20best%2C%20unclear","passage":"Key issue for agentic payments: As with Regulation E, it is, at best, unclear whether a consumer's authorization of an AI agent to initiate purchases constitutes \"actual, implied, or apparent authority to use\" the consumer's credit card.","note":"","support":"supports","quotes":[]},{"n":14,"title":"Bank Policy Institute, \"Principles for AI Agents Accessing Customers' Bank Accounts,\" 2026-12-08.","url":"https://bpi.com/principles-for-ai-agents-accessing-customers-bank-accounts","link":"https://bpi.com/principles-for-ai-agents-accessing-customers-bank-accounts#:~:text=generally%20authorized%20by%20the%20consumer","passage":"Transactions conducted by a consumer using an AI agent are generally authorized by the consumer. ... AI providers should be liable for – and not able to disclaim liability from – harm attributable to their or their AI agent's conduct; their or their AI agent's failure to satisfy applicable law, standards or duties; acts of AI agents without express customer authorization; or compromises of the AI provider's ecosystem.","note":"BPI principle 7, 'Disclosures and Liability', 2026-12-08. Read on 2026-12-14.","support":"supports","quotes":[{"q":"generally authorized by the consumer","found":true}]},{"n":17,"title":"Reuters, \"US banks face pushback on efforts to shift liability for AI agents to consumers,\" 2026-12-07.","url":"https://www.reuters.com/legal/transactional/us-banks-face-pushback-efforts-shift-liability-ai-agents-consumers-2026-12-07/","link":"https://www.kitco.com/news/off-the-wire/2026-12-07/us-banks-face-pushback-efforts-shift-liability-ai-agents-consumers#:~:text=Chopra%20said%20those%20account%20changes%20may%20overstate","passage":"\"Other states are going to look at this too,\" he said in an interview last week. ... Chopra said those account changes may overstate lenders' legal authority to shift AI-related liability onto consumers, even when consumers have given an agent access.","note":"Checked 2026-12-14 against the full Reuters wire copy on Kitco; reuters.com blocks automated reads.","support":"supports","quotes":[]},{"n":28,"title":"12 CFR 1005.2(m) and Official Interpretation 2(m). https://www.law.cornell.edu/cfr/text/12/1005.2 ;","url":"https://www.consumerfinance.gov/rules-policy/regulations/1005/interp-2/","link":"https://www.consumerfinance.gov/rules-policy/regulations/1005/interp-2/","passage":"","note":"The 2(m) text and comments were verified on 2026-10-28 (research/law-liability.md); Tavily's read of this page stops before 2(m).","support":"context","quotes":[]},{"n":29,"title":"12 CFR 1005.6, \"Liability of consumer for unauthorized transfers.\"","url":"https://www.consumerfinance.gov/rules-policy/regulations/1005/6/","link":"https://www.consumerfinance.gov/rules-policy/regulations/1005/6/","passage":"If the consumer notifies the financial institution within two business days after learning of the loss or theft of the access device, the consumer's liability shall not exceed the lesser of $50 or the amount of unauthorized transfers that occur before notice to the financial institution.","note":"12 CFR 1005.6(b)(1); (b)(2) caps liability at $500 when notice is later; (b)(3) makes a consumer who doesn't report within 60 days of the statement liable for later transfers that timely notice would have prevented.","support":"supports","quotes":[]},{"n":30,"title":"15 U.S.C. 1693g(b) (Electronic Fund Transfer Act, burden of proof).","url":"https://www.law.cornell.edu/uscode/text/15/1693g","link":"https://www.law.cornell.edu/uscode/text/15/1693g","passage":"In any action which involves a consumer's liability for an unauthorized electronic fund transfer, the burden of proof is upon the financial institution to show that the electronic fund transfer was authorized...","note":"Read on 2026-11-05.","support":"supports","quotes":[]},{"n":31,"title":"15 U.S.C. 1693l (Electronic Fund Transfer Act, waiver of rights).","url":"https://www.law.cornell.edu/uscode/text/15/1693l","link":"https://www.law.cornell.edu/uscode/text/15/1693l","passage":"No writing or other agreement between a consumer and any other person may contain any provision which constitutes a waiver of any right conferred or cause of action created by this subchapter.","note":"15 U.S.C. 1693l, 'Waiver of rights'.","support":"supports","quotes":[]},{"n":32,"title":"Consumer Bankers Association, letter to Ranking Member Maxine Waters on the House Financial Services Committee Democrats' request for information on AI, 2026-08-14.","url":"https://consumerbankers.com/wp-content/uploads/2026/08/FINAL_CBA-Response-to-HSFC-Democrats-RFI-on-AI-in-Financial-Services-August-2026.pdf","link":"https://consumerbankers.com/wp-content/uploads/2026/08/FINAL_CBA-Response-to-HSFC-Democrats-RFI-on-AI-in-Financial-Services-August-2026.pdf","passage":"Because an AI agent functions as a consumer's authorized delegate, providing credentials or API keys to the agent constitutes \"furnishing\" the access device.","note":"CBA letter to Rep. Maxine Waters, 2026-08-14, p. 17. A trade group's position, not a ruling.","support":"supports","quotes":[]},{"n":33,"title":"American Banker, \"Bankers grapple with liability when AI agents mess up,\" 2026-10-13.","url":"https://www.americanbanker.com/news/bankers-grapple-with-liability-when-ai-agents-mess-up","link":"https://www.americanbanker.com/news/bankers-grapple-with-liability-when-ai-agents-mess-up","passage":"In the bank's proposal, a consumer would not be liable where an agent exceeded delegated authority.","note":"American Banker, 2026-10-13, on Lead Bank's proposed framework (a proposal, not its account terms).","support":"supports","quotes":[]},{"n":34,"title":"Uniform Commercial Code § 4A-202, \"Authorized and Verified Payment Orders.\"","url":"https://www.law.cornell.edu/ucc/4A/4A-202","link":"https://www.law.cornell.edu/ucc/4A/4A-202","passage":"a payment order received by the receiving bank is effective as the order of the customer, whether or not authorized, if (i) the security procedure is a commercially reasonable method of providing security against unauthorized payment orders, and (ii) the bank proves that it accepted the payment order in good faith and in compliance with the security procedure","note":"UCC 4A-202(b). That an agent using the customer's login could well pass the procedure is the author's inference.","support":"supports","quotes":[]}]},{"id":"p25","order":25,"section":"Why it's hard","group":"","md":"**Open banking.** The CFPB's open-banking rule (Section 1033) would require banks to give\nauthorized apps a separate data connection and bar the apps from logging in with\ncustomers' passwords, which could give agents a sanctioned way to read accounts. A federal\ncourt has blocked its enforcement while the CFPB rewrites it, and a revision has been\nunder White House review since August 2026 [35][36].","words":63,"why":"Open banking (Section 1033) could give agents a sanctioned way to read accounts.","refs":[{"n":35,"title":"CFPB, Personal Financial Data Rights (Section 1033) compliance page.","url":"https://www.consumerfinance.gov/compliance/compliance-resources/other-applicable-requirements/personal-financial-data-rights/","link":"https://www.consumerfinance.gov/compliance/compliance-resources/other-applicable-requirements/personal-financial-data-rights/#:~:text=were%20stayed%20by%20the%20court","passage":"compliance dates of the Personal Financial Data Rights Rule were stayed by the court in Forcht Bank, N.A., et al. v. Consumer Financial Protection Bureau, et al.","note":"","support":"supports","quotes":[]},{"n":36,"title":"Consumer Finance Monitor, \"CFPB sends new Section 1033 open banking proposal to OIRA for review,\" 2026-08-06.","url":"https://www.consumerfinancemonitor.com/2026/08/06/cfpb-sends-new-section-1033-open-banking-proposal-to-oira-for-review/","link":"https://www.consumerfinancemonitor.com/2026/08/06/cfpb-sends-new-section-1033-open-banking-proposal-to-oira-for-review/#:~:text=Once%20OIRA%20completes%20its%20review","passage":"Given the CFPB's repeated statements that revising the Section 1033 rule is a priority, it would not be surprising if OIRA completed its review within a matter of weeks. Once OIRA completes its review, the CFPB may publish the proposed rule in the Federal Register, beginning the public comment process.","note":"","support":"supports","quotes":[]}]},{"id":"p26","order":26,"section":"Why it's hard","group":"","md":"**Security.** Anyone who can trick an agent, by hiding instructions in content it reads\n(prompt injection), can use whatever access the agent has: to steal account data or, if\nthe agent can make transfers, to move money. In a June 2026 test by the security firm\nLayerX, six AI browsers and assistants, including ChatGPT Atlas and Claude's Chrome\nextension, handed a test file of login credentials to an attacker [37]. In a large\nred-teaming competition analyzed by NIST, all 13 frontier models tested were hijacked at\nleast once [38]. And an institution cannot fix a customer's agent; it can only limit what\nthe agent can do in the account.","words":107,"why":"Prompt injection with concrete attacks, so security readers see the agent itself as the attack surface.","refs":[{"n":37,"title":"The Hacker News, \"New BioShocking attack tricks AI browsers into leaking user credentials\" (LayerX research), 2026-06-30.","url":"https://thehackernews.com/2026/06/new-bioshocking-attack-tricks-ai.html","link":"https://thehackernews.com/2026/06/new-bioshocking-attack-tricks-ai.html#:~:text=pulled%20SSH%20login%20credentials","passage":"In the test, a link was sent to the victim's work GitHub repository, where it pulled SSH login credentials and passed them to the attacker. LayerX used a harmless plaintext file, but the same trick could point the agent at other resources it can reach","note":"The six named in the article: ChatGPT Atlas, Perplexity's Comet, Claude's browser extension, Fellou, Genspark and Sigma; none refused.","support":"supports","quotes":[]},{"n":38,"title":"NIST CAISI, \"Insights into AI agent security from a large-scale red-teaming competition,\" 2026-03-23.","url":"https://www.nist.gov/blogs/caisi-research-blog/insights-ai-agent-security-large-scale-red-teaming-competition","link":"https://www.nist.gov/blogs/caisi-research-blog/insights-ai-agent-security-large-scale-red-teaming-competition#:~:text=at%20least%20one%20successful%20attack%20was%20found%20against%20all%20of%20the%20target","passage":"Across more than 250,000 attack attempts from over 400 participants, at least one successful attack was found against all of the target frontier models, highlighting the ongoing challenge that hijacking attacks pose for secure agent use.","note":"","support":"supports","quotes":[]}]},{"id":"p27","order":27,"section":"Why it's hard","group":"","md":"**Economics.** Blocking frustrates customers, who can then move to an institution that\nlets their agent in. Whether agents will move deposits at scale is still a forecast: M&T\nsaid in October 2026 it had yet to see a significant effect [39]. And in the same ABA\nsurvey, 77% said they were concerned about letting an agent move their money [3].","words":59,"why":"Economics: the cost of blocking, M&T's observation and the 77%.","refs":[{"n":3,"title":"CU Today, \"Survey: 77% of Americans wary of letting AI move their money\" (Morning Consult for the American Bankers Association, Oct 9–12, 2026, 4,402 adults).","url":"https://www.cutoday.info/Fresh-Today/Survey-77-Of-Americans-Wary-Of-Letting-AI-Move-Their-Money-One-In-Five-Already-Asked-For-Financial-Credentials","link":"https://www.cutoday.info/Fresh-Today/Survey-77-Of-Americans-Wary-Of-Letting-AI-Move-Their-Money-One-In-Five-Already-Asked-For-Financial-Credentials#:~:text=77%25%20of%20Americans%20are%20concerned","passage":"a new national survey finds 77% of Americans are concerned about allowing AI to move funds, make payments or conduct other financial transactions on their behalf.","note":"","support":"supports","quotes":[]},{"n":39,"title":"American Banker, \"M&T says it's monitoring impact of AI agents on deposits,\" 2026-10-16.","url":"https://www.americanbanker.com/news/m-t-says-its-monitoring-impact-of-ai-agents-on-deposits","link":"https://www.americanbanker.com/news/m-t-says-its-monitoring-impact-of-ai-agents-on-deposits","passage":"Chief Financial Officer Daryl Bible said AI agents that are already in use could make it easier for customers to move deposits between institutions to maximize yields. But the bank has yet to see a significant effect on deposit flows, he said.","note":"Passage as read earlier; American Banker now shows Tavily only a stub.","support":"supports","quotes":[]}]},{"id":"p28","order":28,"section":"What this means for you","group":"","md":"Apart from the OCC's examiner framework, which sets no expectations for banks [10], no US\nregulator or standards body has issued guidance on customers' agents. But the 2021\nauthentication guidance from the Federal Financial Institutions Examination Council,\nthrough which federal regulators set common examination standards, covers customers and\nthird parties that access digital banking [40]. The recommendations below synthesize what\nbanks, trade groups and security researchers advise, and those without a source are my\nown.","words":73,"why":"Says the recommendations are a synthesis, since no authority has issued guidance; existing authentication guidance still applies.","refs":[{"n":10,"title":"Office of the Comptroller of the Currency (OCC), Bulletin 2026-54, \"Super Intelligence: Supervisory Framework,\" 2026-11-04, Section 2.10.","url":"https://www.occ.gov/news-issuances/news-releases/2026/nr-occ-2026-97a.pdf","link":"https://www.occ.gov/news-issuances/news-releases/2026/nr-occ-2026-97a.pdf","passage":"External SI agent interactions: Customer, counterparty, fintech, or agentic-commerce systems that the bank does not control could present channel risk. Identity, provenance, delegation, authentication, monitoring, velocity limits, dispute handling, suspension, and revocation may be calibrated to the action requested.","note":"Section 2.10, Operational Resilience. The bulletin says the framework 'does not establish supervisory expectations for banks.' Read with pdftotext on 2026-11-05.","support":"supports","quotes":[{"q":"that the bank does not control","found":true}]},{"n":40,"title":"Federal Financial Institutions Examination Council (FFIEC), \"Authentication and Access to Financial Institution Services and Systems,\" 2021.","url":"https://www.ffiec.gov/sites/default/files/media/press-releases/2021/authentication-and-access-to-financial-institution-services-and-systems.pdf","link":"https://www.ffiec.gov/sites/default/files/media/press-releases/2021/authentication-and-access-to-financial-institution-services-and-systems.pdf","passage":"These principles and practices address business and consumer customers, employees, and third parties that access digital banking services and financial institution information systems.","note":"The FFIEC site blocks direct fetches; read through Tavily.","support":"supports","quotes":[]}]},{"id":"p29","order":29,"section":"What this means for you","group":"","md":"**CEOs, boards and credit-union leadership:** An institution can block outside agents,\nallow them read-only, or offer them a sanctioned way in, or combine these. For most\ninstitutions today the sensible default is the big banks' approach: refuse password logins\nand allow read-only access through approved connections. Require a person's approval for\nmoney movement, as Bank of America's chief executive advocates [5], and move to a\nsanctioned way in as vendors ship one. Note, though, that read-only access still hands\ntransaction data to the AI provider under its own privacy terms [15]. Also put customer AI\nagents on the board's risk agenda.","words":99,"why":"The leadership decision in one paragraph, with the default recommendation; Bank of America's chief executive backs the approval step.","refs":[{"n":5,"title":"PYMNTS, 2026-10-19 (Citi, Bank of America, Schwab statements).","url":"https://www.pymnts.com/?p=4326961","link":"https://www.pymnts.com/?p=4326961#:~:text=a%20human%20should%20stay%20in%20the%20loop","passage":"authorizes, and CEO Brian Moynihan said Wednesday (Oct. 14) that a human should stay in the loop to approve money moving out of an account, the Financial Times reported Friday.","note":"","support":"supports","quotes":[]},{"n":15,"title":"Wells Fargo, online banking updates (Online Access Agreement effective 2026-11-24).","url":"https://www.wellsfargo.com/mobile-online-banking/updates/","link":"https://www.wellsfargo.com/mobile-online-banking/updates/#:~:text=reserve%20the%20right%20to%20restrict%20or%20block%20access","passage":"We also reserve the right to restrict or block access from certain third-party AI tools. (Section 15, 17(c) and 20(c)). * Privacy and technology: we collect information to help operate, improve and protect our services, including information through cookies and similar technologies.","note":"","support":"supports","quotes":[]}]},{"id":"p30","order":30,"section":"What this means for you","group":"Risk, compliance and legal","md":"- Update the online-banking agreement to address AI tools. Wells Fargo's names third-party\n  AI tools and reserves the right to block them [15]. Its clause making the customer\n  responsible for the tools' requests is the kind California is questioning [17], so have\n  the institution's lawyers review any such terms.","words":46,"why":"Contract language is the cheapest thing to change; separates Wells Fargo's useful clauses from its liability shift.","refs":[{"n":15,"title":"Wells Fargo, online banking updates (Online Access Agreement effective 2026-11-24).","url":"https://www.wellsfargo.com/mobile-online-banking/updates/","link":"https://www.wellsfargo.com/mobile-online-banking/updates/#:~:text=reserve%20the%20right%20to%20restrict%20or%20block%20access","passage":"We also reserve the right to restrict or block access from certain third-party AI tools. (Section 15, 17(c) and 20(c)). * Privacy and technology: we collect information to help operate, improve and protect our services, including information through cookies and similar technologies.","note":"","support":"supports","quotes":[]},{"n":17,"title":"Reuters, \"US banks face pushback on efforts to shift liability for AI agents to consumers,\" 2026-12-07.","url":"https://www.reuters.com/legal/transactional/us-banks-face-pushback-efforts-shift-liability-ai-agents-consumers-2026-12-07/","link":"https://www.kitco.com/news/off-the-wire/2026-12-07/us-banks-face-pushback-efforts-shift-liability-ai-agents-consumers#:~:text=California%27s%20consumer%20protection%20bureau%20is%20looking%20into","passage":"California's consumer protection bureau is looking into whether the largest US banks are unfairly seeking to hold customers responsible for missing funds and other losses tied to AI agents connected by users, the head of the agency said.","note":"Checked 2026-12-14 against the full Reuters wire copy on Kitco; reuters.com blocks automated reads.","support":"supports","quotes":[]}]},{"id":"p31","order":31,"section":"What this means for you","group":"Risk, compliance and legal","md":"- Decide how the institution will handle a Regulation E dispute over an agent's transfer:\n  what evidence would show the customer furnished access, and how it would treat a\n  hijacked agent. The usual investigation deadlines and provisional credit still apply\n  [41]. Expect these investigations to take more staff time than ordinary disputes,\n  because someone has to reconstruct what the agent did and what the customer allowed.","words":64,"why":"Prepares compliance for the first agent-related Regulation E dispute.","refs":[{"n":41,"title":"12 CFR 1005.11 (Regulation E error resolution).","url":"https://www.consumerfinance.gov/rules-policy/regulations/1005/11/","link":"https://www.consumerfinance.gov/rules-policy/regulations/1005/11/#:~:text=shall%20investigate%20promptly","passage":"(1) Ten-day period. A financial institution shall investigate promptly and, except as otherwise provided in this paragraph (c), shall determine whether an error occurred within 10 business days of receiving a notice of error. ... (2) Forty-five day period. If the financial institution is unable to complete its investigation","note":"12 CFR 1005.11(c); (c)(2) allows 45 days if the institution provisionally credits the account. The sentence on staff time is the author's judgment.","support":"supports","quotes":[]}]},{"id":"p32","order":32,"section":"What this means for you","group":"Risk, compliance and legal","md":"- Give customers a clear way to cut off an agent and to tell the institution they have.\n  That notice should make the agent's later transfers unauthorized, capping the customer's\n  losses, though how that applies to agents is unsettled [28].","words":38,"why":"A customer-facing control: a way to cut an agent off, which also matters under Regulation E.","refs":[{"n":28,"title":"12 CFR 1005.2(m) and Official Interpretation 2(m). https://www.law.cornell.edu/cfr/text/12/1005.2 ;","url":"https://www.consumerfinance.gov/rules-policy/regulations/1005/interp-2/","link":"https://www.consumerfinance.gov/rules-policy/regulations/1005/interp-2/","passage":"","note":"The notice rule is in 12 CFR 1005.2(m) and comment 2(m)-2, verified in the 2026-10-28 research; Tavily's read of this page stops before 2(m).","support":"context","quotes":[]}]},{"id":"p33","order":33,"section":"What this means for you","group":"Risk, compliance and legal","md":"- Review the aggregators and agent connections the institution contracts with under its\n  third-party risk management program. Using a vendor does not reduce the institution's\n  own responsibility, according to both federal bank guidance [42] and the credit-union\n  regulator [43].","words":36,"why":"Puts agent connections into existing third-party risk processes.","refs":[{"n":42,"title":"Federal Reserve Board, FDIC and OCC, \"Interagency Guidance on Third-Party Relationships: Risk Management,\" 2023-06-06.","url":"https://www.federalreserve.gov/frrs/guidance/interagency-guidance-on-third-party-relationships.htm","link":"https://www.federalreserve.gov/frrs/guidance/interagency-guidance-on-third-party-relationships.htm","passage":"A banking organization's use of third parties does not diminish its responsibility to meet these requirements to the same extent as if its activities were performed by the banking organization in-house.","note":"SR 23-4, 2023-06-06. Banks only; NCUA is separate.","support":"supports","quotes":[]},{"n":43,"title":"National Credit Union Administration, \"Evaluating Third Party Relationships,\" Supervisory Letter 07-01, October 2007.","url":"https://ncua.gov/regulation-supervision/letters-credit-unions-other-guidance/evaluating-third-party-relationships-0","link":"https://ncua.gov/regulation-supervision/letters-credit-unions-other-guidance/evaluating-third-party-relationships-0","passage":"However, outsourcing processes or functions does not eliminate credit union responsibility for the safety and soundness of those processes and functions.","note":"NCUA Supervisory Letter 07-01, October 2007.","support":"supports","quotes":[]}]},{"id":"p34","order":34,"section":"What this means for you","group":"Security and fraud teams","md":"- **Measure.** Have the bot-management and fraud vendors report suspected agent traffic on\n  login and money-movement pages, how confident they are, and how much they might be\n  missing.\n\n- **Name an owner for cutting off an agent.** Write a procedure to do it fast: revoke its\n  tokens, end its sessions, keep the evidence. Test it, and test that the team can\n  reconstruct a transfer an agent made.","words":65,"why":"Security teams can't manage what they can't see; ask vendors for the numbers and have a cut-off procedure.","refs":[]},{"id":"p35","order":35,"section":"What this means for you","group":"Security and fraud teams","md":"- **Approve the action, not just the login.** Require fresh approval *outside the browser*\n  for risky steps: password reset, new payee, new external account, unusual amounts. A\n  push to the banking app that shows the payee and amount lets the customer see what they\n  are approving. A passkey, unlocked with a fingerprint, face scan or device personal\n  identification number (PIN), makes a stronger login but is no substitute: it confirms\n  the person, not the payee, and can run in the agent's browser.","words":81,"why":"The most effective control: approval outside the browser at the risky step; says what a passkey does and doesn't do.","refs":[]},{"id":"p36","order":36,"section":"What this means for you","group":"Security and fraud teams","md":"- **Add agent cases to the fraud playbook**, including how to record a possible agent\n  transaction in suspicious-activity reports.","words":18,"why":"Makes agent involvement visible in fraud and suspicious-activity records.","refs":[]},{"id":"p37","order":37,"section":"What this means for you","group":"","md":"**AI developers, agent builders and investing startups:** Connect through the routes\ninstitutions approve, not customers' passwords, and require the user's confirmation for\nany money movement. A companion page for developers gives the details.","words":33,"why":"Points builders to the companion page and keeps the two rules a bank needs them to follow.","refs":[]},{"id":"p38","order":38,"section":"What to watch for","group":"","md":"- **Vendor capability:** whether vendors ship a sanctioned way in to community banks and\n  credit unions, in production [7][44], and whether large banks open official routes for\n  customers' agents. JPMorgan Chase was reported in December 2026 to be discussing direct\n  card integrations with AI companies [45].","words":43,"why":"Trigger 1: vendors and large banks opening official routes.","refs":[{"n":7,"title":"Q2, \"Personal agents and banking: how to adapt to an emerging channel,\" 2026-10-26.","url":"https://www.q2.com/blog/personal-agents-and-banking-how-to-adapt-to-an-emerging-channel","link":"https://www.q2.com/blog/personal-agents-and-banking-how-to-adapt-to-an-emerging-channel#:~:text=Digital%20Banking%20MCP%2C%20now%20in%20testing","passage":"Q2's Digital Banking MCP, now in testing with early access customers, lets account holders grant consent at the FI's own login. FIs can then set action-level permissions and see which agents are connected and what they're allowed to do.","note":"Supports Q2's test; doesn't establish what other vendors will ship.","support":"partly","quotes":[]},{"n":44,"title":"FIS, \"FIS launches industry-first offering enabling banks to lead and scale in agentic commerce,\" 2026-01-12.","url":"https://fisglobal.gcs-web.com/news-releases/news-release-details/fis-launches-industry-first-offering-enabling-banks-lead-and","link":"https://fisglobal.gcs-web.com/news-releases/news-release-details/fis-launches-industry-first-offering-enabling-banks-lead-and#:~:text=to%20all%20FIS%20issuing%20bank%20clients","passage":"Expected to be available by the end of Q1 2026 to all FIS issuing bank clients, this offering is designed to allow issuers to use relevant know your agent (KYA) data and card details securely.","note":"","support":"supports","quotes":[]},{"n":45,"title":"The Information, on JPMorgan Chase's talks with AI companies to integrate card payments with customers' personal agents, 2026-12-07 (paywalled; reported secondhand).","url":"https://www.theinformation.com/articles/jpmorgan-talks-ai-firms-integrate-card-payments-personal-agents","link":"https://www.theinformation.com/articles/jpmorgan-talks-ai-firms-integrate-card-payments-personal-agents","passage":"","note":"Paywalled; the paper says so and reports it secondhand, via a ZeroHedge write-up (2026-12-08).","support":"weak","quotes":[]}]},{"id":"p39","order":39,"section":"What to watch for","group":"","md":"- **Legal clarity:** signs of how the rules will apply to agents. The revised Section 1033\n  proposal could give agents a sanctioned way to read accounts [36]. A regulator statement\n  on agents would be the first guidance for banks. New York may act on the responses to\n  its request, due February 16, 2027 [12]. Also watch what California and other states do\n  about banks' agent terms [17], and the first court ruling on an agent's transfer, which\n  would be the first sign of how courts assign the loss.","words":84,"why":"Trigger 2: legal clarity. Says why each item matters: 1033 could open a sanctioned way in, a regulator statement would be the first guidance for banks, New York may act, and a first court ruling would be the first sign of how courts assign the loss.","refs":[{"n":36,"title":"Consumer Finance Monitor, \"CFPB sends new Section 1033 open banking proposal to OIRA for review,\" 2026-08-06.","url":"https://www.consumerfinancemonitor.com/2026/08/06/cfpb-sends-new-section-1033-open-banking-proposal-to-oira-for-review/","link":"https://www.consumerfinancemonitor.com/2026/08/06/cfpb-sends-new-section-1033-open-banking-proposal-to-oira-for-review/#:~:text=Once%20OIRA%20completes%20its%20review","passage":"Given the CFPB's repeated statements that revising the Section 1033 rule is a priority, it would not be surprising if OIRA completed its review within a matter of weeks. Once OIRA completes its review, the CFPB may publish the proposed rule in the Federal Register, beginning the public comment process.","note":"Supports that a revised proposal is pending; that it could give agents a sanctioned way to read accounts is the paper's reading, as in the Open banking paragraph.","support":"partly","quotes":[]},{"n":12,"title":"New York State Department of Financial Services, Industry Letter, \"Request for Information Regarding Consumer-Facing Agentic AI,\" 2026-12-03.","url":"https://www.dfs.ny.gov/industry-guidance/industry-letters/il20261203-Request-for-Information-Regarding-Consumer-Facing-Agentic-AI","link":"https://www.dfs.ny.gov/industry-guidance/industry-letters/il20261203-Request-for-Information-Regarding-Consumer-Facing-Agentic-AI#:~:text=DFS%20seeks%20responses%20by%20February%2016%2C%202027","passage":"DFS seeks responses by February 16, 2027","note":"NY DFS Industry Letter, 2026-12-03. Read on 2026-12-14. 'May act on the responses' is the paper's reading.","support":"supports","quotes":[]},{"n":17,"title":"Reuters, \"US banks face pushback on efforts to shift liability for AI agents to consumers,\" 2026-12-07.","url":"https://www.reuters.com/legal/transactional/us-banks-face-pushback-efforts-shift-liability-ai-agents-consumers-2026-12-07/","link":"https://www.kitco.com/news/off-the-wire/2026-12-07/us-banks-face-pushback-efforts-shift-liability-ai-agents-consumers#:~:text=Other%20states%20are%20going%20to%20look%20at%20this%20too","passage":"\"Other states are going to look at this too,\" he said in an interview last week. ... Chopra said those account changes may overstate lenders' legal authority to shift AI-related liability onto consumers, even when consumers have given an agent access.","note":"Checked 2026-12-14 against the full Reuters wire copy on Kitco; reuters.com blocks automated reads.","support":"supports","quotes":[]}]},{"id":"p40","order":40,"section":"What to watch for","group":"","md":"- **Congress:** The AI AGENT Act would open the largest online services to registered\n  agents; watch whether it advances and whether it reaches banks [46]. The CLAIM Act would\n  make the developers of AI models liable for some harm their systems do to other people,\n  but not to the customer who directed the agent [47]. And on December 2, 2026, Senator\n  Ruben Gallego asked federal financial regulators how existing protections apply when an\n  agent exceeds what the customer authorized; watch how they answer [48].","words":80,"why":"Trigger 3: bills in Congress and the Gallego letter; says what the CLAIM Act would and wouldn't cover.","refs":[{"n":46,"title":"S. 5051, AI AGENT Act of 2026, as introduced 2026-07-21.","url":"https://www.govinfo.gov/content/pkg/BILLS-119s5051is/html/BILLS-119s5051is.htm","link":"https://www.govinfo.gov/content/pkg/BILLS-119s5051is/html/BILLS-119s5051is.htm#:~:text=personal%20finance%2C%20or%20artificial%20intelligence%20services","passage":"provider, including a provider of social media, electronic commerce, personal finance, or artificial intelligence services.","note":"The bill's provider definition already names personal finance; whether it reaches banks turns on its thresholds and enforcement (GPT, 2026-12-14).","support":"partly","quotes":[]},{"n":47,"title":"S. 5886, Clear Liability for Artificial Intelligence Misconduct (CLAIM) Act, as introduced 2026-12-09.","url":"https://www.govinfo.gov/content/pkg/BILLS-119s5886is/html/BILLS-119s5886is.htm","link":"https://www.govinfo.gov/content/pkg/BILLS-119s5886is/html/BILLS-119s5886is.htm#:~:text=shall%20be%20liable%2C%20regardless%20of%20the%20degree%20of%20care%20exercised","passage":"a developer of an artificial intelligence model ... shall be liable, regardless of the degree of care exercised, for all reasonably foreseeable injuries to a nonuser if-- ... (9) User.--The term ``user'' means a person who operates, or directs or causes the operation of, an artificial intelligence system, including by providing input to or prompting the artificial intelligence system.","note":"S. 5886 as introduced, 2026-12-09, sections 2(9) and 3. Read on 2026-12-14.","support":"supports","quotes":[]},{"n":48,"title":"Office of Senator Ruben Gallego, \"Gallego Warns Rogue AI Agents Pose Major Threat to Americans' Bank Accounts, Urges Additional Safeguards\" (letter to the CFPB, OCC, FDIC and Federal Reserve), 2026-12-02.","url":"https://www.gallego.senate.gov/news/press-releases/gallego-warns-rouge-ai-agents-pose-major-threat-to-americans-bank-accounts-urges-additional-safeguards","link":"https://www.gallego.senate.gov/news/press-releases/gallego-warns-rouge-ai-agents-pose-major-threat-to-americans-bank-accounts-urges-additional-safeguards#:~:text=for%20a%20limited%20purpose","passage":"Senator Gallego added that autonomous AI agents present new questions about how existing consumer financial protections apply when consumers allow agent's access to their accounts for a limited purpose, but the agent takes actions beyond those instructions.","note":"The letter's own PDF wasn't read; the press release quotes it.","support":"supports","quotes":[]}]},{"id":"p41","order":41,"section":"What to watch for","group":"","md":"- **Hard numbers:** a published count of agents using bank accounts, and the first public\n  loss from an agent at a smaller institution.","words":22,"why":"Trigger 4: measured demand or a first loss, which nobody has measured yet.","refs":[]},{"id":"p42","order":42,"section":"Back matter","group":"","md":"*This paper is general information, not legal advice. Survey and vendor figures are reported\nas published and were not independently verified.*","words":21,"why":"Legal disclaimer.","refs":[]},{"id":"p43","order":43,"section":"Back matter","group":"","md":"**About the author.** Joseph M. Hahn, Ph.D., is an independent AI and machine learning\nconsultant at JMH DataSciences. He has 12+ years building production AI and machine\nlearning, eight of them at Oracle, the last three in its AI Center of Excellence.\n[jmh-datasciences.com](https://jmh-datasciences.com) ·\n[LinkedIn](https://www.linkedin.com/in/hahnjoe/)","words":50,"why":"Author box.","refs":[]}],"meta":{"summary":{"reviewersRun":["Grok 4.7 (2026-11-05)","GPT-6.1 Sol (2026-11-05)","Sonar Pro fact-check (2026-11-05)","GPT-6.1 Sol tie-break (2026-11-05)","GPT-6.1 Sol (2026-12-14)","Sonar Pro fact-check (2026-12-14)","Grok 4.7 and GPT-6.1 Sol lost-points check (2026-12-15)","Grok 4.7, GPT-6.1 Sol and Sonar Pro (2026-12-15)"],"words":2917,"sources":48,"paragraphs":42,"asOf":"2026-12-15 ET","note":"Evidence ledger for the published paper, as of 2026-12-15 ET. Each paragraph with its sources and the passage that supports it."}}}</script>
+<script>
+// Read-only stand-in for the artifact runtime: serves the embedded data once, saves nothing.
+(() => {
+  const DATA = JSON.parse(document.getElementById("ledger-data").textContent);
+  const clone = x => x == null ? undefined : JSON.parse(JSON.stringify(x));
+  const docSnap = (id, data) => ({ id, exists: data != null, data: () => clone(data),
+    metadata: { fromCache: false, hasPendingWrites: false } });
+  const later = f => { setTimeout(f, 0); return () => {}; };
+  const docRef = path => {
+    const [c, id] = path.split("/");
+    const data = c === "meta" ? DATA.meta[id] : c === "paragraphs" ? DATA.paragraphs.find(p => p.id === id) : null;
+    return { id, path,
+      // documents answer first (microtask), so meta/summary is in place before the cards render
+      onSnapshot: cb => { queueMicrotask(() => cb(docSnap(id, data ?? null))); return () => {}; },
+      get: async () => docSnap(id, data ?? null),
+      set: async () => {}, update: async () => {}, delete: async () => {} };
+  };
+  const collection = name => {
+    const docs = name === "paragraphs" ? DATA.paragraphs.map(p => docSnap(p.id, p)) : [];
+    const snap = () => ({ docs, size: docs.length, empty: !docs.length, docChanges: () => [],
+      metadata: { fromCache: false, hasPendingWrites: false } });
+    const q = { orderBy: () => q, where: () => q, limit: () => q,
+      onSnapshot: cb => later(() => cb(snap())), get: async () => snap(),
+      doc: id => docRef(name + "/" + id), add: async () => ({}) };
+    return q;
+  };
+  const db = { collection, doc: docRef };
+  window.claude = { use: async name => name === "db" ? db : null };
+})();
+</script>
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const el = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === "class") e.className = v; else if (k === "text") e.textContent = v;
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v);
+    }
+    for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(k));
+    return e;
+  };
+  // replaceChildren turns a null argument into the text 'null'; drop empty slots instead
+  const _rc = Element.prototype.replaceChildren;
+  Element.prototype.replaceChildren = function (...k) { return _rc.apply(this, k.flat().filter(x => x != null && x !== false)); };
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+  // tiny markdown: paragraphs, - / 1. lists (one nesting level), **bold**, *italic*, [n] citations
+  function inline(s, pid) {
+    s = esc(s);
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
+    s = s.replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    s = s.replace(/\[(\d+)\]/g, (m, n) => `<button class="cite" data-pid="${pid}" data-n="${n}" title="Show source ${n}">[${n}]</button>`);
+    return s;
+  }
+  function md(src, pid) {
+    const lines = src.split("\n"); let html = "", list = null, sub = null, para = [];
+    const flushP = () => { if (para.length) { html += `<p>${inline(para.join(" "), pid)}</p>`; para = []; } };
+    const closeSub = () => { if (sub) { html += `</${sub}>`; sub = null; } };
+    const closeList = () => { closeSub(); if (list) { html += `</li></${list}>`; list = null; } };
+    for (const raw of lines) {
+      const m = raw.match(/^(\s*)(-|\d+\.)\s+(.*)$/);
+      if (m) {
+        flushP(); const kind = m[2] === "-" ? "ul" : "ol";
+        if (m[1].length >= 2 && list) { if (!sub) { html += `<${kind}>`; sub = kind; } html += `<li>${inline(m[3], pid)}</li>`; }
+        else { closeSub(); if (!list) { html += `<${kind}><li>`; list = kind; } else html += `</li><li>`; html += inline(m[3], pid); }
+      } else if (list && /^\s{2,}\S/.test(raw)) { html += " " + inline(raw.trim(), pid); }
+      else { closeList(); if (raw.trim()) para.push(raw.trim()); }
+    }
+    flushP(); closeList(); return html;
+  }
+
+  const state = { paras: [], summary: null, notes: {}, replies: {}, filter: "all", project: null, paper: null, applyMsg: "", banner: "", working: null, updated: new Set(), open: new Set(), shut: new Set(), costs: null, db: null, canWrite: true, loaded: false };
+  const filters = [
+    ["all", "All"], ["fix", "Needs a fix"], ["style", "Style"], ["ok", "Clean"],
+    ["trim", "Trim or cut suggested"], ["noted", "Has my note"]
+  ];
+
+  function count(f) { return state.paras.filter(p => match(p, f)).length; }
+  function match(p, f) {
+    if (f === "all") return true;
+    if (f === "trim") return p.suggest !== "keep";
+    if (f === "noted") return !!(state.notes[p.id]?.text || "").trim() || !!state.notes[p.id]?.decision || !!Object.keys(state.notes[p.id]?.fixes || {}).length;
+    return p.state === f;
+  }
+
+  function renderTop() {
+    const s = state.summary, P = state.paras;
+    const words = P.reduce((a, p) => a + (p.words || 0), 0);
+    const target = s?.target || 2000;
+    const refs = P.flatMap(p => p.refs || []);
+    const sup = refs.filter(r => r.support === "supports").length;
+    const decided = P.filter(p => state.notes[p.id]?.decision).length;
+    const cutWords = P.filter(p => state.notes[p.id]?.decision === "cut").reduce((a, p) => a + p.words, 0);
+    $("#subline").textContent = `Evidence ledger · as of ${s?.asOf || ""}`;
+    const st = $("#stats"); st.hidden = false; st.replaceChildren(
+      el("span", {class: "stat meter"}, el("span", {}, el("b", {text: words.toLocaleString()}), " words"),
+        (() => { const b = el("span", {class: "bar", title: `${words} of ${target}`}); const i = el("i"); i.style.width = "100%";
+          const mk = el("s"); mk.style.left = Math.min(100, target / Math.max(words, target) * 100) + "%"; b.append(i, mk); return b; })()),
+      cutWords ? el("span", {class: "stat"}, "after your cuts ", el("b", {text: (words - cutWords).toLocaleString()})) : null,
+      false ? el("span", {class: "stat", title: "Projected length if every card follows your decision, or Claude's call where you haven't decided"},
+        "projected ", el("b", {text: projected().toLocaleString()})) : null,
+      el("span", {class: "stat"}, el("b", {text: String(P.length)}), " paragraphs"),
+      el("span", {class: "stat"}, el("b", {text: `${sup}/${refs.length}`}), " citations supported by the passage"),
+      (() => { const c = state.costs; if (!c) return null; const usd = (c.lines || []).reduce((a, l) => a + (l.usd || 0), 0);
+        return el("span", {class: "stat"}, "Spent ", el("b", {text: "$" + usd.toFixed(2)}), " · ", el("a", {class: "costlink", href: "#costs", text: "Costs"})); })(),
+      null,
+      el("span", {class: "stat"}, el("a", {class: "costlink", href: READ_URL, target: "_blank", rel: "noopener", text: "Read the paper ↗"})),
+      el("span", {class: "stat"}, "Reviewed by ", el("b", {text: (s?.reviewersRun || []).join(", ") || "none"}),
+        (s?.reviewersPending || []).length ? `; pending: ${(s.reviewersPending).join(", ")}` : "")
+    );
+    const fl = $("#filters"); fl.hidden = false;
+    const pending = pendingNotes();
+    const apply = el("button", {class: "apply", id: "apply", onclick: e => applyNotes(e.currentTarget)},
+      pending ? `Apply changes (${pending})` : "Apply changes");
+    fl.replaceChildren(...filters.map(([k, label]) => el("button", {class: "chip", "aria-pressed": String(state.filter === k),
+      onclick: () => { state.filter = k; render(); }}, label, el("span", {class: "n", text: String(count(k))}))),
+      undecided().length ? el("button", {class: "chip", title: "Set each undecided card to Claude's keep/trim/cut call; you can still change any card",
+        onclick: e => acceptCalls(e.currentTarget)}, `Accept Claude's calls (${undecided().length})`) : null,
+      apply, el("span", {class: "applymsg", id: "applymsg", text: state.working ? "" : (state.applyMsg || "")}));
+    const ban = $("#banner");
+    ban.hidden = !state.banner; ban.className = "banner" + (state.working ? " working" : ""); ban.textContent = state.banner || "";
+    renderNav();
+  }
+
+  // notes typed or changed since Claude last replied to them
+  // words if each card follows Joe's decision, else Claude's call; trims use Claude's target length
+  function wordsFor(p, d) { return d === "cut" ? 0 : d === "trim" ? (p.suggestTo ?? Math.round(p.words * 0.6)) : p.words; }
+  function projected() { return state.paras.reduce((a, p) => a + wordsFor(p, state.notes[p.id]?.decision || p.suggest || "keep"), 0); }
+  function undecided() { return state.paras.filter(p => p.suggest && !state.notes[p.id]?.decision); }
+  async function acceptCalls(btn) {
+    const todo = undecided(); if (!todo.length) return;
+    btn.disabled = true; btn.textContent = `Saving 0 of ${todo.length}…`;
+    for (let k = 0; k < todo.length; k++) { await saveNote(todo[k].id, {decision: todo[k].suggest}); btn.textContent = `Saving ${k + 1} of ${todo.length}…`; }
+    renderTop();
+  }
+
+  function pendingNotes() {
+    return Object.entries(state.notes).filter(([pid, n]) => ((n.text || "").trim() || n.decision || Object.keys(n.fixes || {}).length) &&
+      (!state.replies[pid] || (state.replies[pid].at || "") < (n.updatedAt || ""))).length;
+  }
+
+  // "Apply changes" posts a comment and sends it to Claude; a Claude Code session watching
+  // this page reads the notes from the database, revises the draft and replies on each card
+  async function applyNotes(btn) {
+    const say = t => { state.applyMsg = t; const m = document.getElementById("applymsg"); if (m) m.textContent = t; };
+    if (state.sentAt && Date.now() - state.sentAt < 90000) { say("Already sent. Claude is still working on it."); return; }
+    btn.disabled = true;
+    say("Sending to Claude…");
+    try {
+      const c = await window.claude?.use?.("comments").catch(() => null);
+      if (!c || !c.sendToClaude) { say("This view can't send to Claude. In Claude Code, say \"apply my changes\"."); return; }
+      const can = await c.canSendToClaude().catch(() => "off");
+      if (can !== "available") {
+        say(can === "no_session" ? "No Claude Code session is watching this page right now. Open Claude Code in the project and say \"apply my changes\"."
+          : can === "writers_only" ? "Only the page's editors can send notes to Claude." : "Sending to Claude isn't available here. In Claude Code, say \"apply my changes\".");
+        return;
+      }
+      const anchor = await c.anchorFor(btn);
+      await c.sendToClaude({anchor, text: "Apply changes: read the notes, fix choices and keep/trim/cut choices on this ledger, revise the current draft (see the ledger summary), and reply on each note's card."});
+      state.sentAt = Date.now(); state.working = new Date().toISOString(); state.updated = new Set();
+      state.banner = "Working: Claude is revising the paper in Claude Code. This usually takes a few minutes. Keep reading or editing; each card updates on its own, with no need to reload.";
+      say(""); renderTop();
+    } catch (err) {
+      say(err?.code === "consent_required" ? "Not sent: allow this page to comment for you, then click again."
+        : err?.code === "forbidden" ? "Commenting from this page is off here. In Claude Code, say \"apply my changes\"."
+        : err?.code === "rate_limited" ? "Sent recently. Give Claude a minute before sending again."
+        : "Not sent. Try again, or in Claude Code say \"apply my changes\".");
+    } finally {
+      btn.disabled = false;
+      if (state.sentAt && Date.now() - state.sentAt < 1000) { btn.disabled = true; setTimeout(() => { const b = document.getElementById("apply"); if (b) b.disabled = false; }, 90000); }
+    }
+  }
+
+  function renderNav() {
+    const nav = $("#nav"), P = state.paras;
+    const secs = [...new Set(P.map(p => p.section))];
+    const fixes = sec => P.filter(p => p.section === sec && p.state === "fix").length;
+    nav.replaceChildren(
+      el("a", {href: "#", class: "navtop", onclick: e => { e.preventDefault(); goTo(null); }}, "↑ Top"),
+      el("hr"),
+      ...secs.map(sec => el("a", {href: "#", "data-sec": "sec-" + slug(sec), onclick: e => { e.preventDefault(); goTo("sec-" + slug(sec)); }},
+        el("span", {text: sec}), fixes(sec) ? el("span", {class: "k", title: "paragraphs needing a fix", text: String(fixes(sec))}) : null)),
+      el("hr"),
+      el("a", {href: READ_URL, target: "_blank", rel: "noopener"}, "Read the paper ↗"),
+            el("a", {href: "#costs"}, "Costs"));
+    spy();
+  }
+  function goTo(id) {
+    closeNav();
+    if (location.hash === "#costs" || location.hash === "#project" || location.hash === "#read") { history.pushState(null, "", location.pathname + location.search); render(); }
+    if (!id) { window.scrollTo({top: 0, behavior: "smooth"}); return; }
+    let t = document.getElementById(id);
+    if (!t && state.filter !== "all") { state.filter = "all"; render(); t = document.getElementById(id); }
+    t?.scrollIntoView({behavior: "smooth", block: "start"});
+  }
+  function closeNav() { $("#nav").classList.remove("open"); $("#navbtn").setAttribute("aria-expanded", "false"); }
+  let spyObs = null;
+  function spy() {
+    spyObs?.disconnect();
+    if (!("IntersectionObserver" in window)) return;
+    spyObs = new IntersectionObserver(entries => {
+      for (const e of entries) if (e.isIntersecting) {
+        for (const a of document.querySelectorAll(".nav a[data-sec]")) a.setAttribute("aria-current", String(a.dataset.sec === e.target.id));
+      }
+    }, {rootMargin: "-170px 0px -65% 0px"});
+    document.querySelectorAll(".sechead").forEach(h => spyObs.observe(h));
+  }
+  const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  // the reading view opens in its own browser tab at the artifact's public address
+  const READ_URL = "https://github.com/joehahn/agent-banking-research/blob/main/paper.md";
+
+  function refBlock(p, r) {
+    const supKey = (r.support || "supports").replace(/\s+/g, "");
+    let q = esc(r.passage || "");
+    const lead = q && !/^[A-Z"“*(]/.test(q) ? "…" : "";
+    return el("div", {class: "ref", id: `ref-${p.id}-${r.n}`},
+      el("div", {class: "refhead"}, el("span", {class: "refn", text: `[${r.n}]`}), el("span", {class: "reft", text: r.title}),
+        el("span", {class: `sup ${supKey}`, text: r.support === "supports" ? "supports" : r.support})),
+      r.passage ? (() => { const d = el("div", {class: "quote"}); d.innerHTML = lead + q; return d; })() : el("div", {class: "empty", text: "No supporting passage found in the text Tavily could read."}),
+      r.note ? el("div", {class: "refnote", text: r.note}) : null,
+      ...(r.quotes || []).map(x => el("div", {class: "refnote"}, x.found ? "✓ Quote found word for word: " : "✗ Quote not found word for word: ", el("i", {text: `"${x.q}"`}))),
+      el("div", {class: "reflinks"},
+        el("a", {href: r.link || r.url, target: "_blank", rel: "noopener", text: r.link && r.link !== r.url ? "Open at this passage" : "Open source"}),
+        r.link && r.link !== r.url ? el("a", {href: r.url, target: "_blank", rel: "noopener", text: "Open page top"}) : null));
+  }
+
+  // Claude's reply under a note: open until the viewer folds it (remembered per reply in
+  // this browser), and marked out of date once the note changes after the reply
+  function replyBlock(pid, n, rep) {
+    if (!rep?.reply) return null;
+    const stale = (n.updatedAt || "") > (rep.at || "");
+    const when = rep.at ? new Date(rep.at).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
+    const key = "seen:" + pid + ":" + (rep.at || "");
+    let seen = false; try { seen = localStorage.getItem(key) === "1"; } catch (e) {}
+    const d = el("details", {class: "reply" + (stale ? " stale" : ""), open: seen || stale ? null : true},
+      el("summary", {}, el("b", {text: stale ? "Claude's earlier reply" : rep.status === "done" ? "✓ Claude applied this" : "Claude replied"}),
+        when ? ` · ${when}` : "", stale ? " · your newer changes aren't applied yet" : ""),
+      el("div", {class: "replytext", text: rep.reply}));
+    d.addEventListener("toggle", () => { if (!d.open) try { localStorage.setItem(key, "1"); } catch (e) {} });
+    return d;
+  }
+
+  // four toggles side by side; each opens its panel full width below the row, built on first open
+  const isOpen = (pid, k, dflt) => state.open.has(pid + ":" + k) || (dflt && !state.shut.has(pid + ":" + k));
+  function toggles(pid, defs) {
+    const bar = el("div", {class: "toggles"}), box = el("div", {class: "panels"}), built = {};
+    const show = (k, on) => {
+      const d = defs.find(x => x.k === k), key = pid + ":" + k;
+      if (on && !built[k]) {
+        built[k] = el("div", {class: "panel", "data-k": k}, d.build());
+        const after = defs.slice(defs.indexOf(d) + 1).map(x => built[x.k]).find(Boolean);
+        box.insertBefore(built[k], after || null);
+      }
+      if (built[k]) built[k].hidden = !on;
+      if (on) { state.open.add(key); state.shut.delete(key); } else { state.open.delete(key); state.shut.add(key); }
+      bar.querySelector(`[data-k="${k}"]`)?.setAttribute("aria-expanded", String(on));
+    };
+    for (const d of defs) {
+      bar.append(el("button", {class: "tog", "data-k": d.k, "aria-expanded": "false",
+        onclick: e => show(d.k, e.currentTarget.getAttribute("aria-expanded") !== "true")}, ...d.label));
+    }
+    for (const d of defs) if (isOpen(pid, d.k, d.dflt)) show(d.k, true);
+    return {bar, box, show};
+  }
+
+  function slip(p) {
+    const n = state.notes[p.id] || {}, rep = state.replies[p.id];
+    const issues = p.issues || [], refs = p.refs || [], revs = p.reviews || [];
+    const nFix = issues.filter(i => i.kind === "fix" || i.kind === "source").length;
+    const text = el("div", {class: "text"}); text.innerHTML = md(p.md, p.id);
+    const seg = el("div", {class: "seg", role: "group", "aria-label": "Your decision"},
+      ...["keep", "trim", "cut"].map(v => el("button", {"data-v": v, "aria-pressed": String(n.decision === v),
+        onclick: () => saveNote(p.id, {decision: n.decision === v ? "" : v}), text: v[0].toUpperCase() + v.slice(1)})));
+    const ta = el("textarea", {id: `note-${p.id}`, placeholder: "Your editorial suggestion for this paragraph", rows: "2"});
+    ta.value = n.text || "";
+    const status = el("div", {class: "notestatus", id: `ns-${p.id}`});
+    let timer = null;
+    ta.addEventListener("input", () => { status.textContent = "Typing…"; clearTimeout(timer);
+      timer = setTimeout(() => saveNote(p.id, {text: ta.value}), 900); });
+    ta.addEventListener("blur", () => { if (timer) { clearTimeout(timer); timer = null; if ((state.notes[p.id]?.text || "") !== ta.value) saveNote(p.id, {text: ta.value}); } });
+    if (!state.canWrite) ta.disabled = true;
+    const tg = toggles(p.id, [
+      {k: "why", label: ["Why"], build: () => p.why ? el("div", {class: "why", text: p.why}) : el("div", {class: "empty", text: "No note."})},
+      {k: "refs", label: ["Sources", el("span", {class: "n", text: String(refs.length)}),
+          refs.some(r => r.support !== "supports") ? el("span", {class: "flag style", text: "check"}) : null],
+        build: () => refs.length ? refs.map(r => refBlock(p, r)) : el("div", {class: "empty", text: "No citations in this paragraph."})},
+      {k: "revs", label: ["Reviewers", el("span", {class: "n", text: String(revs.length)})],
+        build: () => revs.length ? revs.map(r => el("div", {class: "rev"},
+          el("div", {}, el("span", {class: "who", text: r.reviewer}), el("span", {class: `verdict ${r.verdict}`, text: r.label || `Claude: ${r.verdict}`})),
+          el("div", {text: r.finding}),
+          r.evidence ? el("div", {class: "evid"}, el("span", {class: "evk", text: "Based on: "}), r.evidence.basis,
+            ...(r.evidence.urls || []).map((u, k) => [" ", el("a", {href: u, target: "_blank", rel: "noopener", text: `[${k + 1}] ${(() => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return "link"; } })()}`})]).flat()) : null,
+          r.comment ? el("div", {class: "mine"}, el("span", {class: "evk", text: "Claude: "}), r.comment) : null))
+          : el("div", {class: "empty", text: "No reviewer findings on this paragraph yet."})},
+      {k: "issues", dflt: nFix > 0, label: ["Issues", el("span", {class: "n", text: String(issues.length)}),
+          nFix ? el("span", {class: "flag fix", text: `${nFix} to fix`}) : null],
+        build: () => issuesPanel(p)},
+    ]);
+    const st = p.state === "fix" ? ["fix", "Needs a fix"] : p.state === "style" ? ["style", "Style"] : ["ok", "Clean"];
+    const art = el("article", {class: "slip", "data-state": p.state, id: `slip-${p.id}`},
+      el("div", {class: "sliphead"},
+        el("span", {class: "pid", text: p.id}), el("span", {class: `pill ${st[0]}`, text: st[1]}),
+        el("span", {text: `${p.words} words`}),
+        p.suggest ? el("span", {class: "pill sug" + (p.suggest === "keep" ? " keep" : ""), title: p.suggestWhy || "",
+          text: `Claude: ${p.suggest}${p.suggest === "trim" && p.suggestTo ? ` to ~${p.suggestTo}` : ""}`}) : null,
+        el("span", {class: "spacer"}), seg),
+      p.suggestWhy && p.suggest !== "keep" ? el("div", {class: "sugwhy"}, el("b", {text: "Why " + p.suggest + ": "}), p.suggestWhy) : null,
+      text,
+      tg.bar, tg.box,
+      el("div", {class: "note"}, el("label", {for: `note-${p.id}`, text: "Your note"}), ta, status,
+        replyBlock(p.id, n, rep)));
+    art._show = tg.show;
+    return art;
+  }
+
+  // the Issues panel: each issue can be marked Use or Skip; issues in the same group are
+  // alternatives (choosing one skips the others); ★ marks Claude's recommendation
+  function issuesPanel(p) {
+    const issues = p.issues || [];
+    if (!issues.length) return el("div", {class: "empty", text: "None found."});
+    const f = state.notes[p.id]?.fixes || {};
+    const box = el("div", {class: "issuelist"});
+    const fill = () => {
+      const g = state.notes[p.id]?.fixes || {};
+      box.replaceChildren(
+        el("div", {class: "issuebar"}, el("button", {class: "recbtn", onclick: () => chooseRecommended(p)}, "Use recommended fixes"),
+          el("span", {class: "issuehint", text: "Use = Claude makes this change when you apply · Skip = leave it · ★ = Claude recommends · pick one = alternatives"})),
+        ...issues.map(i => el("div", {class: "issue" + (g[i.id] === "skip" ? " skipped" : "")},
+          el("span", {class: `ik ${i.kind}`, text: i.kind}),
+          el("span", {class: "itext"}, i.rec ? el("b", {class: "star", title: "Claude recommends this fix", text: "★ "}) : null, i.text,
+            i.group ? el("span", {class: "pick", text: " pick one"}) : null),
+          el("span", {class: "seg small"},
+            ...["use", "skip"].map(v => el("button", {"aria-pressed": String(g[i.id] === v), "data-v": v,
+              onclick: () => chooseFix(p, i, g[i.id] === v ? "" : v), text: v === "use" ? "Use" : "Skip"}))))));
+    };
+    fill(); box._fill = fill; return box;
+  }
+  function setFixes(p, fixes) {
+    saveNote(p.id, {fixes});
+    document.querySelector(`#slip-${p.id} .issuelist`)?._fill();
+    renderTop();
+  }
+  function chooseFix(p, i, v) {
+    const fixes = {...(state.notes[p.id]?.fixes || {})};
+    if (v) fixes[i.id] = v; else delete fixes[i.id];
+    if (v === "use" && i.group) for (const o of p.issues) if (o.group === i.group && o.id !== i.id) fixes[o.id] = "skip";
+    setFixes(p, fixes);
+  }
+  function chooseRecommended(p) {
+    const fixes = {...(state.notes[p.id]?.fixes || {})};
+    for (const i of p.issues || []) { if (i.rec) fixes[i.id] = "use"; else if (i.group) fixes[i.id] = "skip"; }
+    setFixes(p, fixes);
+  }
+
+  const basisLabel = {measured: "measured", "free plan": "free plan", "not run": "not run", subscription: "subscription", estimated: "estimated"};
+  function renderCosts() {
+    const c = state.costs || {lines: []}, L = c.lines || [];
+    const by = {};
+    for (const l of L) by[l.service] = (by[l.service] || 0) + (l.usd || 0);
+    const usd = Object.values(by).reduce((a, b) => a + b, 0);
+    $("#list").replaceChildren(
+      el("p", {}, el("a", {href: "#", text: "← Back to the paper"})),
+      el("section", {class: "costs"},
+        el("h2", {text: "What this project has cost"}),
+        el("div", {class: "tot"},
+          el("div", {}, el("b", {text: "$" + usd.toFixed(2)}), el("span", {text: "total paid, as of " + (c.asOf || "")})),
+          ...Object.entries(by).filter(([k]) => !/Anthropic/.test(k)).map(([k, v]) => el("div", {}, el("b", {text: "$" + v.toFixed(2)}), el("span", {text: k})))),
+        el("div", {class: "tablewrap"}, el("table", {},
+          el("thead", {}, el("tr", {}, ...["Date", "Service", "What", "Basis", "Cost"].map(h => el("th", {text: h})))),
+          el("tbody", {}, ...L.map(l => el("tr", {},
+            el("td", {text: l.date}), el("td", {text: l.service}),
+            el("td", {}, l.item, el("span", {class: "sub2", text: [l.units, l.detail].filter(Boolean).join(". ")})),
+            el("td", {}, el("span", {class: "basis " + (l.basis || "").split(" ")[0], text: basisLabel[l.basis] || l.basis || ""})),
+            el("td", {class: "usd", text: l.usd == null ? "n/a" : "$" + Number(l.usd).toFixed(2)})))))),
+        el("p", {class: "foot", text: c.note || ""})));
+  }
+
+  // the Project view: brief, research done, pieces and their status, reviews, decisions, open items
+  function renderProject() {
+    const j = state.project || {}, b = j.brief || {};
+    const table = (heads, rows) => el("div", {class: "tablewrap"}, el("table", {},
+      el("thead", {}, el("tr", {}, ...heads.map(h => el("th", {text: h})))), el("tbody", {}, ...rows)));
+    const sec = (title, ...kids) => el("section", {class: "proj"}, el("h3", {text: title}), ...kids);
+    const g = j.glance || {};
+    $("#list").replaceChildren(
+      el("p", {}, el("a", {href: "#", text: "← Back to the paper"})),
+      el("section", {class: "costs glance"},
+        el("h2", {text: g.title || "About this project"}),
+        g.subtitle ? el("p", {class: "gsub", text: g.subtitle}) : null,
+        el("div", {class: "gblock"}, el("h3", {text: "What it's about"}), el("p", {text: g.about || ""})),
+        el("div", {class: "gblock"}, el("h3", {text: "What prompted it"}), el("p", {text: g.motivation || ""})),
+        el("div", {class: "gblock"}, el("h3", {text: "Why it's written"}), el("p", {text: g.why || ""})),
+        el("div", {class: "gblock"}, el("h3", {text: "Main findings"}), el("ul", {class: "declist"}, ...(g.findings || []).map(f => el("li", {text: f})))),
+        el("p", {class: "foot", text: "As of " + (j.asOf || "")}),
+        el("details", {class: "record"}, el("summary", {}, "Project record: brief, research, pieces, reviews, decisions"),
+        sec("The brief",
+          b.rows ? el("dl", {class: "brief"}, ...b.rows.flatMap(([k, v]) => [el("dt", {text: k}), el("dd", {text: v})])) :
+          el("dl", {class: "brief"},
+            el("dt", {text: "Paper"}), el("dd", {text: b.title || ""}),
+            el("dt", {text: "Scope"}), el("dd", {text: b.scope || ""}),
+            el("dt", {text: "Thesis"}), el("dd", {text: b.thesis || ""}),
+            el("dt", {text: "Three questions"}), el("dd", {text: (b.questions || []).join(" · ")}),
+            el("dt", {text: "Audiences"}), el("dd", {}, el("ol", {}, ...(b.audiences || []).map(a => el("li", {text: a})))),
+            el("dt", {text: "Length"}), el("dd", {text: b.target || ""}))),
+        sec("What was researched", table(["Date", "What", "Tools", "Result"],
+          (j.research || []).map(r => el("tr", {}, el("td", {text: r.date}), el("td", {}, r.what, r.file ? el("span", {class: "sub2", text: r.file}) : null),
+            el("td", {text: r.tools || ""}), el("td", {text: r.counts || ""}))))),
+        sec("What's being written", table(["Piece", "Status", "Detail", "Where"],
+          (j.pieces || []).map(r => el("tr", {}, el("td", {text: r.piece}), el("td", {}, el("span", {class: "basis", text: r.status})),
+            el("td", {text: r.detail || ""}), el("td", {text: r.where || ""}))))),
+        sec("Outside reviews", table(["Date", "Reviewer", "What", "Outcome", "Cost"],
+          (j.reviews || []).map(r => el("tr", {}, el("td", {text: r.date}), el("td", {text: r.who}), el("td", {text: r.what}),
+            el("td", {text: r.outcome}), el("td", {class: "usd", text: r.usd == null ? "see note" : "$" + Number(r.usd).toFixed(2)})))),
+          j.reviewsNote ? el("p", {class: "foot", text: j.reviewsNote}) : null),
+        sec("Decisions", el("ul", {class: "declist"}, ...(j.decisions || []).map(x => el("li", {}, el("span", {class: "dd8", text: x.date}), " ", x.decision)))),
+        sec("Still open", el("ul", {class: "declist"}, ...(j.open || []).map(x => el("li", {text: x})))))));
+  }
+
+  // the clean reading view: the paper as a document, no cards, buttons or panels
+  function renderRead() {
+    const m = state.paper || {}, out = [];
+    out.push(el("p", {class: "readback"}, el("a", {href: "#", text: "← Back to the ledger"})));
+    const doc = el("article", {class: "readdoc"});
+    doc.append(el("h1", {class: "rtitle", text: m.title || "The paper"}), m.subtitle ? el("p", {class: "rsub", text: m.subtitle}) : "");
+    let sec = null, grp = null;
+    for (const p of state.paras) {
+      if (p.section === "Front matter") { const b = el("div", {class: "rbyline"}); b.innerHTML = mdPlain(p.md); doc.append(b); continue; }
+      if (p.section !== sec) { sec = p.section; grp = null; if (sec !== "Back matter") doc.append(el("h2", {text: sec})); else doc.append(el("hr")); }
+      if (p.group && p.group !== grp && sec === "What this means for you") { grp = p.group; doc.append(el("h3", {text: grp + "."})); }
+      if (!p.group) grp = null;
+      const d = el("div", {class: "rpara"}); d.innerHTML = mdPlain(p.md); doc.append(d);
+    }
+    if ((m.sources || []).length) {
+      doc.append(el("h2", {text: "Sources"}), el("ol", {class: "rsources"}, ...m.sources.map(x =>
+        el("li", {id: "src-" + x.n, value: String(x.n)}, x.title + " ", el("a", {href: x.url, target: "_blank", rel: "noopener", text: x.url})))));
+    }
+    out.push(doc);
+    $("#list").replaceChildren(...out);
+  }
+  // markdown for the reading view: citations become plain superscript links to the source list
+  const mdPlain = src => md(src, "r").replace(/<button class="cite" data-pid="r" data-n="(\d+)"[^>]*>\[\d+\]<\/button>/g, '<a class="rcite" href="#src-$1">[$1]</a>');
+
+  function render() {
+    renderTop();
+    
+        if (location.hash === "#costs") { renderCosts(); window.scrollTo(0, 0); return; }
+        const list = $("#list"); const keep = document.activeElement?.id;
+    const out = []; let sec = null, grp = null;
+    for (const p of state.paras) {
+      if (!match(p, state.filter)) continue;
+      if (p.section !== sec) { sec = p.section; grp = null; out.push(el("h2", {class: "sechead", id: "sec-" + slug(sec), text: sec})); }
+      if (p.group && p.group !== grp) { grp = p.group; out.push(el("div", {class: "grouphead", text: grp})); }
+      if (!p.group) grp = null;
+      out.push(slip(p));
+    }
+    if (!out.length) out.push(el("div", {class: "notice", text: "No paragraphs match this filter."}));
+    out.push(el("p", {class: "foot", text: state.summary?.note || ""}));
+    list.replaceChildren(...out);
+    spy();
+    if (keep) { const k = document.getElementById(keep); if (k) { k.focus(); if (k.setSelectionRange) k.setSelectionRange(k.value.length, k.value.length); } }
+  }
+
+  document.addEventListener("click", e => {
+    const b = e.target.closest(".cite"); if (!b) return;
+    const card = document.getElementById(`slip-${b.dataset.pid}`); if (!card) return;
+    card._show("refs", true); const r = document.getElementById(`ref-${b.dataset.pid}-${b.dataset.n}`);
+    if (r) { r.scrollIntoView({behavior: "smooth", block: "center"}); r.classList.add("flash"); setTimeout(() => r.classList.remove("flash"), 1400); }
+  });
+
+  function redraw(pid) {
+    const old = document.getElementById(`slip-${pid}`), p = state.paras.find(x => x.id === pid);
+    if (!old || !p) return;
+    old.replaceWith(slip(p));
+  }
+
+  const writing = {};
+  async function saveNote(pid, patch) {
+    const status = document.getElementById(`ns-${pid}`);
+    const next = {...(state.notes[pid] || {}), ...patch, updatedAt: new Date().toISOString(), paragraph: pid};
+    state.notes[pid] = next;
+    if (!state.db) { if (status) status.textContent = "Can't save: the page's storage isn't available in this view."; return; }
+    if (writing[pid]) { writing[pid].again = true; return; }
+    writing[pid] = {again: false};
+    if (status) status.textContent = "Saving…";
+    try {
+      await state.db.doc(`notes/${pid}`).set({text: next.text || "", decision: next.decision || "", fixes: next.fixes || {}, updatedAt: next.updatedAt, paragraph: pid});
+      if (status) status.textContent = "Saved";
+    } catch (err) {
+      if (err?.code === "invalid_argument") { state.canWrite = false; if (status) status.textContent = "You can read this page but not save notes."; }
+      else if (status) status.textContent = "Not saved. Check your connection and edit again.";
+    } finally {
+      const again = writing[pid].again; delete writing[pid];
+      if (again) saveNote(pid, {});
+    }
+    if ("decision" in patch) { redraw(pid); renderTop(); }
+  }
+
+  async function start() {
+    const notice = $("#notice");
+    const db = await window.claude?.use?.("db").catch(() => null);
+    if (!db) { notice.textContent = "This page's data could not be loaded."; return; }
+    state.db = db;
+    const timer = setTimeout(() => { if (!state.loaded) notice.textContent = "The paper's data can't be reached yet. It will appear here as soon as it loads."; }, 10000);
+    db.collection("paragraphs").orderBy("order").onSnapshot(snap => {
+      state.paras = snap.docs.map(d => d.data());
+      // an issue without an id gets one from its position, so each Use/Skip button stands alone
+      for (const q of state.paras) (q.issues || []).forEach((i, k) => { if (!i.id) i.id = `${q.id}-i${k + 1}`; });
+      if (!snap.metadata.fromCache) { state.loaded = true; clearTimeout(timer); }
+      if (!state.paras.length) { notice.textContent = "No paragraphs yet. Claude fills this page from the draft."; return; }
+      render();
+    }, () => { clearTimeout(timer); notice.textContent = "The paper's data stopped loading. Reload the page to try again."; });
+    db.doc("meta/costs").onSnapshot(s => { state.costs = s.exists ? s.data() : null;
+      if (state.paras.length) { renderTop(); if (location.hash === "#costs") renderCosts(); } }, () => {});
+    db.doc("meta/paper").onSnapshot(s => { state.paper = s.exists ? s.data() : null;
+      }, () => {});
+    db.doc("meta/project").onSnapshot(s => { state.project = s.exists ? s.data() : null;
+      }, () => {});
+    db.doc("meta/summary").onSnapshot(s => { state.summary = s.exists ? s.data() : null; if (state.paras.length) renderTop(); }, () => {});
+    db.collection("notes").onSnapshot(snap => {
+      for (const d of snap.docs) { const pid = d.id; if (!writing[pid]) state.notes[pid] = d.data(); }
+      if (state.paras.length) {
+        for (const d of snap.docs) { const ta = document.getElementById(`note-${d.id}`); if (ta && document.activeElement !== ta && !writing[d.id]) ta.value = d.data().text || ""; }
+        renderTop();
+      }
+    }, () => {});
+    db.collection("replies").onSnapshot(snap => {
+      const before = state.replies;
+      state.replies = Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
+      if (state.paras.length) for (const id of Object.keys(state.replies))
+        if (before[id] !== state.replies[id] && document.activeElement?.id !== `note-${id}`) redraw(id);
+      if (state.working) {
+        for (const [id, r] of Object.entries(state.replies)) if ((r.at || "") > state.working && before[id] !== r) state.updated.add(id);
+        if (state.updated.size) {
+          state.banner = `Done: Claude updated ${state.updated.size} card${state.updated.size > 1 ? "s" : ""} (${[...state.updated].join(", ")}). Read the replies under your notes.`;
+          state.working = null;
+          setTimeout(() => { if (!state.working) { state.banner = ""; renderTop(); } }, 30000);
+        }
+      }
+      if (state.paras.length) renderTop();
+    }, () => {});
+  }
+  window.addEventListener("hashchange", () => { if (state.paras.length) render(); });
+  $("#navbtn").addEventListener("click", () => {
+    const open = $("#nav").classList.toggle("open"); $("#navbtn").setAttribute("aria-expanded", String(open)); });
+  start();
+})();
+</script>
+</html>

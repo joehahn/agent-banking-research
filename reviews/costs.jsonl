@@ -1,0 +1,29 @@
+{"date": "2026-11-04", "reviewer": "gpt", "model": "openai/gpt-6.1-sol", "usd": null, "tavily_credits": 64, "tokens_in": 749724, "tokens_out": 6240, "note": "Logged from OpenRouter's usage counter, which lagged; GPT and Sonar together cost $0.56 (counter total afterwards). Split not available.", "tavily_searches": 28, "tavily_reads": 36}
+{"date": "2026-11-04", "reviewer": "sonar", "model": "perplexity/sonar-pro-search", "usd": null, "tavily_credits": 0, "tokens_in": 6736, "tokens_out": 6896, "note": "Logged from OpenRouter's usage counter, which lagged; GPT and Sonar together cost $0.56 (counter total afterwards). Split not available.", "tavily_searches": 0, "tavily_reads": 0}
+{"date": "2026-11-04", "reviewer": "tiebreak", "model": "openai/gpt-6.1-sol", "usd": 0.0345, "tavily_credits": 0, "tokens_in": 7763, "tokens_out": 1513}
+{"date": "2026-11-05", "reviewer": "grok", "model": "x-ai/grok-4.7", "usd": 0.5801, "tavily_searches": 40, "tavily_reads": 7, "tavily_credits": 47, "tokens_in": 695688, "tokens_out": 11569}
+{"date": "2026-11-05", "reviewer": "gpt", "model": "openai/gpt-6.1-sol", "usd": 0.2573, "tavily_searches": 7, "tavily_reads": 30, "tavily_credits": 37, "tokens_in": 333702, "tokens_out": 5413}
+{"date": "2026-11-05", "reviewer": "sonar", "model": "perplexity/sonar-pro-search", "usd": 0.1076, "tavily_searches": 0, "tavily_reads": 0, "tavily_credits": 0, "tokens_in": 5476, "tokens_out": 4881}
+{"date": "2026-11-05", "reviewer": "tiebreak", "model": "openai/gpt-6.1-sol", "usd": 0.0702, "tavily_credits": 0, "tokens_in": 15712, "tokens_out": 3092}
+{"date": "2026-11-05", "reviewer": "grok-outline", "model": "x-ai/grok-4.7", "usd": 0.1798, "tavily_searches": 13, "tavily_reads": 5, "tavily_credits": 18, "tokens_in": 207221, "tokens_out": 3319}
+{"date": "2026-11-05", "reviewer": "gpt-outline", "model": "openai/gpt-6.1-sol", "usd": 0.0416, "tavily_searches": 0, "tavily_reads": 0, "tavily_credits": 0, "tokens_in": 8373, "tokens_out": 2067}
+{"date": "2026-11-05", "reviewer": "gpt-oped", "model": "openai/gpt-6.1-sol", "usd": 0.0654, "tavily_searches": 0, "tavily_reads": 0, "tavily_credits": 0, "tokens_in": 9029, "tokens_out": 4286}
+{"date": "2026-11-05", "reviewer": "grok-oped", "model": "x-ai/grok-4.7", "usd": 0.1622, "tavily_searches": 14, "tavily_reads": 2, "tavily_credits": 16, "tokens_in": 128465, "tokens_out": 4017}
+{"date": "2026-11-05", "reviewer": "gpt-oped", "model": "openai/gpt-6.1-sol", "usd": 0.0695, "tavily_searches": 0, "tavily_reads": 0, "tavily_credits": 0, "tokens_in": 10062, "tokens_out": 4434}
+{"date": "2026-11-06", "reviewer": "grok-verify", "model": "x-ai/grok-4.7", "usd": 0.5645, "tavily_searches": 21, "tavily_reads": 13, "tavily_credits": 34, "tokens_in": 374752, "tokens_out": 29876}
+{"date": "2026-11-06", "reviewer": "gpt-verify", "model": "openai/gpt-6.1-sol", "usd": 0.1792, "tavily_searches": 6, "tavily_reads": 22, "tavily_credits": 28, "tokens_in": 126413, "tokens_out": 6215}
+{"date": "2026-11-06", "reviewer": "sonar-verify", "model": "perplexity/sonar-pro-search", "usd": 0.0876, "tavily_searches": 0, "tavily_reads": 0, "tavily_credits": 0, "tokens_in": 2147, "tokens_out": 4208}
+{"date": "2026-11-06", "reviewer": "grok-verify", "model": "x-ai/grok-4.7", "usd": 0.2825, "tavily_searches": 20, "tavily_reads": 12, "tavily_credits": 32, "tokens_in": 294787, "tokens_out": 7891}
+{"date": "2026-11-06", "reviewer": "gpt-verify", "model": "openai/gpt-6.1-sol", "usd": 0.2606, "tavily_searches": 16, "tavily_reads": 23, "tavily_credits": 39, "tokens_in": 323866, "tokens_out": 6481}
+{"date": "2026-11-06", "reviewer": "sonar-verify", "model": "perplexity/sonar-pro-search", "usd": 0.0939, "tavily_searches": 0, "tavily_reads": 0, "tavily_credits": 0, "tokens_in": 2253, "tokens_out": 4612}
+{"date": "2026-11-06", "reviewer": "grok-compare", "model": "x-ai/grok-4.7", "usd": 0.0414, "tavily_searches": 0, "tavily_reads": 0, "tavily_credits": 0, "tokens_in": 9017, "tokens_out": 4182}
+{"date": "2026-11-06", "reviewer": "gpt-compare", "model": "openai/gpt-6.1-sol", "usd": 0.0391, "tavily_searches": 0, "tavily_reads": 0, "tavily_credits": 0, "tokens_in": 7647, "tokens_out": 1995}
+{"date": "2026-11-06", "reviewer": "gpt-verify", "model": "openai/gpt-6.1-sol", "usd": 0.2726, "tavily_searches": 19, "tavily_reads": 24, "tavily_credits": 43, "tokens_in": 328372, "tokens_out": 7299}
+{"date": "2026-11-06", "reviewer": "sonar-verify", "model": "perplexity/sonar-pro-search", "usd": 0.0927, "tavily_searches": 0, "tavily_reads": 0, "tavily_credits": 0, "tokens_in": 2229, "tokens_out": 4533}
+{"date": "2026-12-14", "reviewer": "gpt", "model": "openai/gpt-6.1-sol", "usd": 0.2753, "tavily_searches": 18, "tavily_reads": 27, "tavily_credits": 45, "tokens_in": 344618, "tokens_out": 6265}
+{"date": "2026-12-14", "reviewer": "sonar", "model": "perplexity/sonar-pro-search", "usd": 0.1125, "tavily_searches": 0, "tavily_reads": 0, "tavily_credits": 0, "tokens_in": 7529, "tokens_out": 4797}
+{"date": "2026-12-15", "reviewer": "grok-lost", "model": "x-ai/grok-4.7", "usd": 0.2333, "tavily_searches": 0, "tavily_reads": 0, "tavily_credits": 0, "tokens_in": 15875, "tokens_out": 33876}
+{"date": "2026-12-15", "reviewer": "gpt-lost", "model": "openai/gpt-6.1-sol", "usd": 0.0754, "tavily_searches": 0, "tavily_reads": 0, "tavily_credits": 0, "tokens_in": 14100, "tokens_out": 4012}
+{"date": "2026-12-15", "reviewer": "grok", "model": "x-ai/grok-4.7", "usd": 0.9918, "tavily_searches": 40, "tavily_reads": 12, "tavily_credits": 52, "tokens_in": 726614, "tokens_out": 60275}
+{"date": "2026-12-15", "reviewer": "gpt", "model": "openai/gpt-6.1-sol", "usd": 0.2152, "tavily_searches": 11, "tavily_reads": 26, "tavily_credits": 37, "tokens_in": 252066, "tokens_out": 4553}
+{"date": "2026-12-15", "reviewer": "sonar", "model": "perplexity/sonar-pro-search", "usd": 0.1192, "tavily_searches": 0, "tavily_reads": 0, "tavily_credits": 0, "tokens_in": 7136, "tokens_out": 5320}
