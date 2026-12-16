@@ -8,18 +8,18 @@
 customers' AI agents. This page is for the people building those agents: what the
 institutions on the other end are doing, and how to build an agent they can let in.
 
-- Don't build your agent to ask users for their bank passwords. Connect through the
-  routes institutions approve instead: an aggregator's token, an MCP server the
-  institution runs, or a brokerage's official agent connection. Banks are closing the
-  password route [1][2].
+- Don't build your agent to ask users for their bank passwords. Connect through the routes
+  institutions approve instead: an aggregator's token, an MCP server the institution runs,
+  or a brokerage's official agent connection. Banks are closing the password route [1][2].
 - Make your agent identifiable: sign its requests with Web Bot Auth [3], and with MCP use
-  the July 2026 revision's Client ID Metadata Documents for OAuth client registration
-  [4]. Neither is verified identity: a signature shows which agent is calling, not that
-  the customer approved the action.
-- Watch the identity and payment routes banks are joining: Poppy, a "Personal Agent
-  Protocol" backed by Meta and others that lets agents identify themselves and work within
-  limits the customer sets, which Bank of America and Wells Fargo have joined [10]; and
-  Mastercard's agentic tokens, stand-in card numbers issued for agents' purchases [11].
+  the July 2026 revision's Client ID Metadata Documents for OAuth client registration [4].
+  Neither is verified identity: a signature shows which agent is calling, not that the
+  customer approved the action.
+- Watch the identity and payment routes banks are joining: Poppy, a draft protocol
+  formally called the Personal Agent Protocol that would let agents identify themselves
+  and work within limits the customer sets, with Bank of America and Wells Fargo among its
+  early participants [10]; and Mastercard's agentic tokens, stand-in card numbers issued
+  for agents' purchases [11].
 - Ask for the least access the task needs, and require the user's confirmation for any
   money movement.
 - Treat every web page, email and tool result as untrusted input [5][6].
@@ -28,14 +28,14 @@ institutions on the other end are doing, and how to build an agent they can let 
   on AI providers: don't collect bank passwords or screen-scrape, give the agent only the
   access the task needs, and keep records that let customers and banks reconstruct what
   happened [8].
-- Expect liability to reach you. The same principles say AI providers should be liable
-  for harm from their agents' conduct, for acts the customer didn't expressly authorize and
+- Expect liability to reach you. The same principles say AI providers should be liable for
+  harm from their agents' conduct, for acts the customer didn't expressly authorize and
   for compromises of their systems [8]. A bill introduced in Congress on December 9, 2026,
-  the CLAIM Act (S. 5886), would make AI developers liable for some harm their agents cause
-  to people other than the agent's user [9].
-- If your agent gives advice or places trades, the Financial Industry Regulatory
-  Authority (FINRA), which oversees US broker-dealers, has flagged the risk of agents acting
-  beyond their users' intended authority [7].
+  the CLAIM Act (S. 5886), would make the developers of AI models liable for some harm
+  their systems cause to people other than the system's user [9].
+- If your agent gives advice or places trades, the Financial Industry Regulatory Authority
+  (FINRA), which oversees US broker-dealers, has flagged the risk of agents acting beyond
+  their users' intended authority [7].
 
 ---
 
