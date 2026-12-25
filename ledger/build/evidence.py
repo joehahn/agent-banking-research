@@ -1,5 +1,5 @@
 import json, re, os, glob
-R = "/Users/joehahn/Library/CloudStorage/Dropbox/prog/claude/agent-banking-watch/reviews/"
+R = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "reviews", "")
 def findings(f):
     s = open(R + f).read(); s = s[s.index("## Review"):]
     out = {}

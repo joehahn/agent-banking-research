@@ -1,5 +1,5 @@
 import json, os, urllib.request, sys
-ENV = "/Users/joehahn/Library/CloudStorage/Dropbox/prog/claude/agent-banking-watch/.env"
+ENV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".env")
 key = next(l.split("=",1)[1].strip() for l in open(ENV) if l.startswith("TAVILY_API_KEY="))
 d = json.load(open("units.json")); S = d["sources"]
 todo = [s for s in S.values() if not os.path.exists(f"src/{int(s['n']):02d}.txt")]
